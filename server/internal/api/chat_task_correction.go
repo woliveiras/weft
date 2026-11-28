@@ -57,6 +57,15 @@ func (s *Server) reviewChatTaskCorrection(ctx context.Context, actor Identity, i
 	if plan.CheckoutAlias != "" {
 		return s.reviewChatCheckout(ctx, actor, id, plan, d, digest)
 	}
+	if plan.CorrectionChannel != "" || plan.CorrectionMessageType != "" {
+		out.Review, err = chat.NewTaskChannelCorrection(actor.chatOwner, id, d, g, plan.CorrectionChannel, plan.CorrectionMessageType, digest, time.Now())
+		if err != nil {
+			out.Text = "Choose an enabled external input queue and a compatible message type for this editable draft."
+			return out
+		}
+		out.Text, out.Destination = "Review both recipients and the payload for the new route.", ""
+		return out
+	}
 	if plan.CorrectionPayload != "" {
 		out.Review, err = chat.NewTaskPayloadCorrection(actor.chatOwner, id, d, plan.CorrectionPayload, digest, time.Now())
 		if err == nil {
@@ -115,6 +124,12 @@ func (s *Server) applyChatTaskCorrection(ctx context.Context, actor Identity, id
 			}
 			_, err = manager.ReplaceRepositoryForOperation(ctx, d.ID, d.Revision, change.Before, change.After, actor.Name, r.ID, guards...)
 			return err
+		}
+		if c := p.Channel; c != nil {
+			if c.Choice == "" || d.PayloadJSON != c.Before || d.MessageType != c.FromType || d.ChannelID != c.FromChannel || d.NodeID != c.FromNode {
+				return storage.ErrConflict
+			}
+			return manager.RouteForOperation(ctx, d, g, c.ToChannel, c.ToType, c.After, actor.Name, r.ID)
 		}
 		if q := p.Payload; q != nil {
 			if d.ChannelID != q.Channel || d.MessageType != q.MessageType || d.PayloadJSON != q.Before {

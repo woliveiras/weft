@@ -397,6 +397,9 @@ func (s Sessions) ClaimReview(ctx context.Context, owner, sessionID, reviewID, d
 			if err := review.ValidateConfirmation(owner, sessionID, digest, time.Now()); err != nil {
 				return false, err
 			}
+			if edit := review.TaskCorrection; edit != nil && edit.Channel != nil && edit.Channel.Choice == "" {
+				return false, storage.ErrConflict
+			}
 			review.State, review.ClaimedAt = ReviewApplying, time.Now().UTC()
 			claimed = true
 			return true, nil

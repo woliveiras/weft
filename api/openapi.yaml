@@ -2443,6 +2443,33 @@ paths:
         "403": {description: Operator access required}
         "404": {description: Review absent or inaccessible}
         "409": {description: Pinned revision, grant or bounded diff no longer available}
+  /api/v1/chat/sessions/{chatId}/operations/{operationId}/channel-payload:
+    parameters:
+      - {$ref: "#/components/parameters/ChatSessionID"}
+      - {name: operationId, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [chat]
+      operationId: chooseChatChannelPayload
+      x-weft-role: operator
+      description: Bind the payload choice to the current route review before confirming the task edit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [digest, choice]
+              properties:
+                digest: {type: string}
+                choice: {type: string, enum: [keep, replace, default]}
+                replacement: {type: string, description: Complete safe JSON for the replace choice.}
+      responses:
+        "200": {$ref: "#/components/responses/ChatSession"}
+        "400": {description: Invalid choice or payload}
+        "403": {description: Operator access required}
+        "404": {description: Review absent or inaccessible}
+        "409": {description: Expired or changed review}
   /api/v1/chat/sessions/{chatId}/operations/{operationId}/pr-comment-review:
     parameters:
       - {$ref: "#/components/parameters/ChatSessionID"}
@@ -3738,12 +3765,27 @@ components:
               oneOf:
                 - required: [before, after]
                 - required: [payload]
+                - required: [channel]
               properties:
                 task: {type: string}
                 workflow: {type: string}
                 revision: {type: integer}
                 workflowVersion: {type: integer}
                 workflowDigest: {type: string}
+                channel:
+                  type: object
+                  required: [fromChannel, fromType, fromNode, toChannel, toType, toNode, before, default]
+                  properties:
+                    fromChannel: {type: string}
+                    fromType: {type: string}
+                    fromNode: {type: string}
+                    toChannel: {type: string}
+                    toType: {type: string}
+                    toNode: {type: string}
+                    before: {type: string}
+                    default: {type: string}
+                    choice: {type: string, enum: [keep, replace, default]}
+                    after: {type: string}
                 before: {$ref: "#/components/schemas/ChatDraftText"}
                 after: {$ref: "#/components/schemas/ChatDraftText"}
                 payload:

@@ -76,6 +76,7 @@ var operationTools = []operationTool{
 	nativeOperation("retry_task", RetryTask, "Prepare a review for saving a linked retry draft of a failed task. This creates no execution and does not carry over authorization from the original attempt.", taskSelectorArgument),
 	nativeOperation("edit_task_draft", CorrectTask, "Review one draft edit: text, complete channel payload, or one checkout replacement. For a checkout, ask for the existing alias and the new registered project. Keep all sibling bindings.",
 		taskSelectorArgument, optionalArgument("newTitle", "Replacement task title."), optionalArgument("newRequest", "Replacement task request."), optionalArgument("newOutcome", "Replacement outcome.", outcomes...),
+		optionalArgument("newInputChannel", "New saved ingress channel for the draft. The operator chooses its payload in the review."), optionalArgument("newMessageType", "New input message type. Omit to retain the current type."),
 		optionalArgument("checkoutAlias", "Existing checkout alias to replace."), optionalArgument("replacementProject", "Explicit new registered project ID or unique name."),
 		optionalArgument("newPayloadJson", "Complete channel input payload as a JSON string. Use for an explicitly requested replacement, never a patch or a credential.")),
 	nativeOperation("create_task_draft", CreateTask, "Prepare a review for saving a task draft on a named workflow. Ask when the workflow or requested projects are unclear. This does not start a task, grant access or set up remote delivery.",

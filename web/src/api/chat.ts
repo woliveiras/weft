@@ -173,11 +173,16 @@ export interface ChatWorkflowEnvironmentReview extends ChatReviewState {
   workflowEnvironment:{workflow:string;workflowVersion:number;workflowDigest:string;definitionHash:string;definition:string};
 }
 export interface ChatDraftText { title:string; request:string; outcome:string }
+export interface ChatChannelChange {
+  fromChannel:string; fromType:string; fromNode:string; toChannel:string; toType:string; toNode:string;
+  before:string; default:string; choice?:'keep'|'replace'|'default'; after?:string;
+}
 export interface ChatCorrectionReview extends ChatReviewState {
   taskCorrection: {task:string; revision:number; workflow:string; workflowVersion:number; workflowDigest:string} & (
-    {before:ChatDraftText; after:ChatDraftText; payload?:undefined;repository?:undefined} |
-    {repository?:undefined;payload:{channel:string; messageType:string; before:string; after:string}} |
-    {payload?:undefined;repository:{before:TaskRepository;after:TaskRepository;projectRevision:number}}
+    {channel?:undefined;before:ChatDraftText; after:ChatDraftText; payload?:undefined;repository?:undefined} |
+    {channel:ChatChannelChange; repository?:undefined; payload?:undefined} |
+    {channel?:undefined;repository?:undefined;payload:{channel:string; messageType:string; before:string; after:string}} |
+    {channel?:undefined;payload?:undefined;repository:{before:TaskRepository;after:TaskRepository;projectRevision:number}}
   );
 }
 export interface ChatTaskRetryReview extends ChatReviewState {

@@ -43,17 +43,19 @@ var (
 // Plan proposes an operation or asks for clarification. A task selector is
 // always resolved against the caller's permitted resources before it is used.
 type Plan struct {
-	Query               string
-	EnvironmentWorkflow string
-	Trigger             TriggerControlDraft
-	Scale               WorkflowScaleDraft
-	ExecutionScope      string
-	ExecutionID         string
-	Budget              BudgetRaiseDraft
-	Correction          taskconfig.DraftText
-	CorrectionPayload   string
-	CheckoutAlias       string
-	ReplacementProject  string
+	Query                 string
+	EnvironmentWorkflow   string
+	Trigger               TriggerControlDraft
+	Scale                 WorkflowScaleDraft
+	ExecutionScope        string
+	ExecutionID           string
+	Budget                BudgetRaiseDraft
+	Correction            taskconfig.DraftText
+	CorrectionPayload     string
+	CorrectionChannel     string
+	CorrectionMessageType string
+	CheckoutAlias         string
+	ReplacementProject    string
 	// Populated from the authenticated user message, never decoded from a model plan.
 	DeliveryConnection    string
 	DeliveryBranch        string
@@ -256,6 +258,10 @@ func decodePlan(body string) (Plan, error) {
 			plan.CheckoutAlias = value
 		case "replacementProject":
 			plan.ReplacementProject = value
+		case "newInputChannel":
+			plan.CorrectionChannel = value
+		case "newMessageType":
+			plan.CorrectionMessageType = value
 		case "newPayloadJson":
 			plan.CorrectionPayload = value
 		case "taskTitle":
@@ -333,7 +339,8 @@ func decodePlan(body string) (Plan, error) {
 	}
 	textCorrection := seen["newTitle"] || seen["newRequest"] || seen["newOutcome"]
 	repoCorrection := seen["checkoutAlias"] || seen["replacementProject"]
-	if (repoCorrection || textCorrection || seen["newPayloadJson"]) && plan.Kind != CorrectTask {
+	routeCorrection := seen["newInputChannel"] || seen["newMessageType"]
+	if (routeCorrection || repoCorrection || textCorrection || seen["newPayloadJson"]) && plan.Kind != CorrectTask {
 		return Plan{}, ErrInvalidPlan
 	}
 	if plan.Kind != CreateTask && (seen["repositories"] || seen["taskTitle"] || seen["workflow"] || seen["workflowVersion"] || seen["request"] || seen["outcome"]) {
@@ -450,7 +457,11 @@ func decodePlan(body string) (Plan, error) {
 		if !shortLabel(plan.Task) || seen["question"] {
 			return Plan{}, ErrInvalidPlan
 		}
-		if repoCorrection {
+		if routeCorrection {
+			if repoCorrection || textCorrection || seen["newPayloadJson"] || (seen["newInputChannel"] && !shortLabel(plan.CorrectionChannel)) || (seen["newMessageType"] && !shortLabel(plan.CorrectionMessageType)) {
+				return Plan{}, ErrInvalidPlan
+			}
+		} else if repoCorrection {
 			if textCorrection || seen["newPayloadJson"] || !domain.ValidRepositoryAlias(plan.CheckoutAlias) || !shortLabel(plan.ReplacementProject) {
 				return Plan{}, ErrInvalidPlan
 			}

@@ -19,6 +19,7 @@ type TaskCorrection struct {
 	Before          *taskconfig.DraftText `json:"before,omitempty"`
 	After           *taskconfig.DraftText `json:"after,omitempty"`
 	Repository      *TaskCheckoutChange   `json:"repository,omitempty"`
+	Channel         *TaskChannelChange    `json:"channel,omitempty"`
 	Payload         *TaskPayloadChange    `json:"payload,omitempty"`
 }
 

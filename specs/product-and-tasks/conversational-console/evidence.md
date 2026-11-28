@@ -422,3 +422,7 @@ Follow-up regression tests cover the prior visible answer reaching the model alo
 ## 2026-11-28 — Data Center line publication (S48)
 
 The Chromium journey in `web/e2e/chat-session.spec.ts` exercised a configured workflow, saved Data Center connection, authenticated Chat and local SCM HTTP provider. The disabled connection offered analysis only. After the admin enabled publication, the operator selected one draft comment, confirmed and reopened the session after a lost provider response. Reconciliation found the marked comment at the original file, side, line and commit pair. The fixture observed one POST. The GitHub duplicate-PR browser journey also passed. SCM unit tests cover moved files, unchanged lines, mismatched revisions and pending receipts. This qualifies the fixture. No live provider was used.
+
+## 2026-11-28 — Channel-bound task input corrections (S49a)
+
+`TestChatChannelChoiceBindsOneRecipientAndPayload` exercised keep, replace and default through authenticated HTTP, the session store and the task manager. It checked the owner’s sealed selection, denied a viewer, refused credential-shaped JSON, refused the old digest and confirmed exactly one draft revision on replay. The task remained a draft. `TestRoutePreservesDraftBindingsAndRequiresAnEligibleRecipient` covered incompatible types, routing conditions and malformed replacements. Chromium reloaded the chosen replacement before confirmation and verified both the new receiver and the unchanged explicit result agent through the native API.

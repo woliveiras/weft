@@ -265,6 +265,8 @@ task authorization**. This records consent for that task. A running task can
 only narrow its current authorization. Use **Open Settings & access** to
 inspect the saved scope or edit a project preference.
 
+For a channel-bound draft, ask Chat to change the input channel, the message type or both. The review shows the current and proposed channels and their receiving agents. For a custom payload, choose **Keep current JSON**, **Replace JSON** or **Use task title and description**. Select **Review payload choice** to inspect the exact JSON, then **Save input route**. Reopening the conversation restores the recorded choice. Saving the draft leaves the task waiting for its separate admission.
+
 ## Decide a pending approval
 
 As an operator or administrator, ask to approve or reject a pending message

@@ -311,6 +311,7 @@ export function ChatPage({id, archived, canCreateAgent = false, canOperate = fal
           now={now} canCreateAgent={canCreateAgent && !sending && !session.archived} canOperate={canOperate && !sending && !session.archived}
           onModelSettings={canCreateAgent ? openModelEditor : undefined}
           onDecide={(review, decision) => void mutate(() => api.decideChatReview(session.id, review.id, review.digest, decision))}
+          onChannelChoice={(review,choice,replacement) => void mutate(() => api.chooseChannelPayload(session.id, review.id, review.digest, choice, replacement))}
           onPRAction={(operation, commentIds) => void mutate(() => commentIds
             ? api.prepareChatPRComments(session.id, operation, commentIds)
             : api.reconcileChatPRComments(session.id, operation))}
@@ -475,11 +476,12 @@ function SessionOverlay({anchor, variant, children}: {
     : <div ref={card} className="chat-session-preview" aria-hidden="true">{children}</div>;
 }
 
+type ChannelChoice = (review:ChatCorrectionReview, choice:string, replacement?:string) => void;
 type PRAction = (operation: string, commentIds?: number[]) => void;
 
-function Message({sessionId, value, now, canCreateAgent, canOperate, onView, onRead, onRetry, onDecide, onModelSettings, onPRAction}: {
+function Message({sessionId, value, now, canCreateAgent, canOperate, onView, onRead, onRetry, onDecide, onModelSettings, onPRAction, onChannelChoice}: {
   sessionId:string;
-  onPRAction:PRAction;
+  onPRAction:PRAction; onChannelChoice:ChannelChoice;
   onModelSettings?:()=>void;
   value:ChatMessage; now:number; canCreateAgent:boolean; canOperate:boolean; onView:(anchor:string)=>void; onRead:()=>void;
   onRetry?:()=>void; onDecide:(review:ChatOperationReview, decision:'confirm'|'decline')=>void;
@@ -512,14 +514,14 @@ function Message({sessionId, value, now, canCreateAgent, canOperate, onView, onR
     </section>}
     {value.task && <TaskLink task={value.task} message={value.id} onView={onView}/>}
     {review && <OperationReviewCard sessionId={sessionId} review={review} now={now} canConfirm={('executionCancel' in review || 'taskCorrection' in review || 'pr' in review || 'prPublication' in review || 'taskDraft' in review || 'taskRetry' in review || 'guidance' in review || 'workflowControl' in review || 'workflowScale' in review || 'workflowEnvironment' in review || 'approval' in review) ? canOperate : canCreateAgent}
-      onDecide={decision => onDecide(review,decision)} onView={onView} onPRAction={onPRAction}/>}
+      onDecide={decision => onDecide(review,decision)} onView={onView} onPRAction={onPRAction} onChannelChoice={onChannelChoice}/>}
     {value.unread && <Btn onClick={onRead}>Mark result read</Btn>}
   </article>;
 }
 
-function OperationReviewCard({sessionId, review, now, canConfirm, onDecide, onView, onPRAction}: {
+function OperationReviewCard({sessionId, review, now, canConfirm, onDecide, onView, onPRAction, onChannelChoice}: {
   sessionId:string; review:ChatOperationReview; now:number; canConfirm:boolean; onDecide:(decision:'confirm'|'decline')=>void; onView:(anchor:string)=>void;
-  onPRAction:PRAction;
+  onPRAction:PRAction; onChannelChoice:ChannelChoice;
 }) {
   if ('budgetRaise' in review) return <BudgetRaiseCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   if ('skill' in review) return <ChatSkillCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
@@ -558,7 +560,7 @@ function OperationReviewCard({sessionId, review, now, canConfirm, onDecide, onVi
   if ('workflowScale' in review) return <WorkflowScaleCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   if ('triggerControl' in review) return <TriggerControlCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   if ('environment' in review || 'workflowEnvironment' in review) return <EnvironmentPreparationCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
-  if ('taskCorrection' in review) return <CorrectionCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
+  if ('taskCorrection' in review) return <CorrectionCard key={review.digest} onChannelChoice={onChannelChoice} review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   if ('taskRetry' in review) return <TaskRetryReviewCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   if ('publication' in review) return <CatalogPublicationCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   if ('adoption' in review) return <AgentAdoptionCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
@@ -867,15 +869,35 @@ function EnvironmentPreparationCard({review, now, canConfirm, onDecide, onView}:
   </section>;
 }
 
-function CorrectionCard({review, now, canConfirm, onDecide, onView}: {
+function CorrectionCard({review, now, canConfirm, onDecide, onView, onChannelChoice}: {
+  onChannelChoice:ChannelChoice;
   review:ChatCorrectionReview; now:number; canConfirm:boolean; onDecide:(decision:'confirm'|'decline')=>void; onView:(anchor:string)=>void;
 }) {
   const {taskCorrection: edit} = review;
   const anchor = 'chat-correction-' + review.id;
+  const [choice,setChoice] = useState('');
+  const [replacement,setReplacement] = useState('');
+  const channel = edit.channel;
+  const currentChoice = choice || channel?.choice || '';
+  const proposed = currentChoice === 'replace' ? (choice ? replacement : channel?.after) : currentChoice === 'keep' ? channel?.before : channel?.default;
+  const pendingChoice = !!channel && (!channel.choice || currentChoice !== channel.choice || proposed !== channel.after);
   return <section className="chat-agent-review" aria-label="Task draft correction">
-    <h3>{edit.repository ? 'Replace task checkout' : edit.payload ? 'Replace task input payload' : 'Edit task draft'}</h3>
+    <h3>{edit.channel ? 'Change task input route' : edit.repository ? 'Replace task checkout' : edit.payload ? 'Replace task input payload' : 'Edit task draft'}</h3>
     <p>{edit.task} · {edit.workflow} v{edit.workflowVersion} · draft revision {edit.revision}</p>
-    {edit.repository ? <>
+    {edit.channel ? <>
+      <p>Current input · {edit.channel.fromChannel} → {edit.channel.fromNode} · {edit.channel.fromType}</p>
+      <p>Proposed input · {edit.channel.toChannel} → {edit.channel.toNode} · {edit.channel.toType}</p>
+      <h4>Current payload</h4><pre tabIndex={0}>{edit.channel.before}</pre>
+      {review.state === 'awaiting_confirmation' && <fieldset disabled={!canConfirm || now >= Date.parse(review.expiresAt)}>
+        <label>Payload for the new recipient<select value={currentChoice} onChange={e=>setChoice(e.target.value)}>
+          <option value="" disabled>Choose a payload</option><option value="keep">Keep current JSON</option>
+          <option value="replace">Replace JSON</option><option value="default">Use task title and description</option>
+        </select></label>
+        {currentChoice === 'replace' && <label>Replacement JSON<textarea value={proposed ?? ''} onChange={e=>{setChoice('replace');setReplacement(e.target.value);}}/></label>}
+        {pendingChoice && <Btn disabled={!currentChoice || !proposed} onClick={()=>onChannelChoice(review,currentChoice,currentChoice === 'replace' ? proposed : undefined)}>Review payload choice</Btn>}
+      </fieldset>}
+      {currentChoice && <><h4>Payload for {edit.channel.toNode}</h4><pre tabIndex={0}>{proposed}</pre></>}
+    </> : edit.repository ? <>
       <p>Checkout {edit.repository.before.alias} · replacement project revision {edit.repository.projectRevision}</p>
       {([['Current checkout', edit.repository.before], ['Proposed checkout', edit.repository.after]] as const).map(([label, repo]) =>
         <section key={label} aria-label={label}><h4>{label}</h4>
@@ -893,7 +915,7 @@ function CorrectionCard({review, now, canConfirm, onDecide, onView}: {
       <h4>Current</h4><p>{edit.before.title}</p><p>{edit.before.request}</p><p>{edit.before.outcome}</p>
       <h4>Proposed</h4><p>{edit.after.title}</p><p>{edit.after.request}</p><p>{edit.after.outcome}</p>
     </>}
-    {review.state === 'awaiting_confirmation' && <ReviewDecisionControls expiresAt={review.expiresAt} now={now} canConfirm={canConfirm} confirmLabel={edit.repository ? 'Save checkout replacement' : edit.payload ? 'Save payload replacement' : 'Save draft correction'} onDecide={onDecide}/>}
+    {review.state === 'awaiting_confirmation' && <ReviewDecisionControls expiresAt={review.expiresAt} now={now} canConfirm={canConfirm && !pendingChoice} confirmLabel={edit.channel ? 'Save input route' : edit.repository ? 'Save checkout replacement' : edit.payload ? 'Save payload replacement' : 'Save draft correction'} onDecide={onDecide}/>}
     {review.state === 'applied' && <p role="status">Task draft revision {review.resultVersion} saved.</p>}
     {review.state === 'applying' && <p role="status">Saving the draft correction…</p>}
     {review.state === 'unknown' && <p role="status">Save outcome unknown. Open the task to inspect its current revision.</p>}
