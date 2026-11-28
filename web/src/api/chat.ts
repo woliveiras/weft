@@ -253,7 +253,11 @@ export interface ChatTriggerReview extends ChatReviewState {
   };
 }
 
-export type ChatOperationReview = ChatExecutionCancelReview | ChatTriggerReview | ChatWorkflowScaleReview | ChatBudgetRaiseReview | ChatEnvironmentReview | ChatWorkflowEnvironmentReview | ChatCorrectionReview | ChatSkillReview | ChatPRReview | ChatPRPublicationReview | ChatInstructionReview | ChatGuidanceReview | ChatAgentReview | ChatWorkflowReview |
+export interface ChatCleanupReview extends ChatReviewState {
+  sharedCleanup:{id:string;revision:string;image:string;caches?:{volume:string;path:string}[]}[]; cleanupResults?:string[];
+}
+
+export type ChatOperationReview = ChatCleanupReview | ChatExecutionCancelReview | ChatTriggerReview | ChatWorkflowScaleReview | ChatBudgetRaiseReview | ChatEnvironmentReview | ChatWorkflowEnvironmentReview | ChatCorrectionReview | ChatSkillReview | ChatPRReview | ChatPRPublicationReview | ChatInstructionReview | ChatGuidanceReview | ChatAgentReview | ChatWorkflowReview |
   ChatConfigurationReview | ChatTaskDraftReview | ChatTaskStartReview | ChatWorkflowControlReview |
   ChatTaskRetryReview | ChatCatalogPublicationReview | ChatAgentAdoptionReview | ChatApprovalReview | ChatTaskCancellationReview |
   ChatTaskAuthorizationReview;

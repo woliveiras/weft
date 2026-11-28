@@ -426,3 +426,7 @@ The Chromium journey in `web/e2e/chat-session.spec.ts` exercised a configured wo
 ## 2026-11-28 — Channel-bound task input corrections (S49a)
 
 `TestChatChannelChoiceBindsOneRecipientAndPayload` exercised keep, replace and default through authenticated HTTP, the session store and the task manager. It checked the owner’s sealed selection, denied a viewer, refused credential-shaped JSON, refused the old digest and confirmed exactly one draft revision on replay. The task remained a draft. `TestRoutePreservesDraftBindingsAndRequiresAnEligibleRecipient` covered incompatible types, routing conditions and malformed replacements. Chromium reloaded the chosen replacement before confirmation and verified both the new receiver and the unchanged explicit result agent through the native API.
+
+## 2026-11-28 — Selected shared generation cleanup (S54a)
+
+The Chromium journey in `web/e2e/chat-cleanup.spec.ts` reviewed two initially eligible generations and added a native workflow reference to one before confirming. Its receipt showed that generation in use and its sibling removed. Reopening Chat retained both receipts. An independent cleanup preview returned the surviving reference and the missing sibling. This used SQLite and the browser harness’s simulated Docker CLI. `TestCleanupReviewedMatchesGenerationUnderLease` exercises a replaced generation record and verifies that it survives the stale review.

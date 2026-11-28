@@ -336,3 +336,35 @@ func TestCleanupRejectsForeignDaemonAndRetainsUntrackedResources(t *testing.T) {
 		t.Fatal("inspected foreign daemon resources")
 	}
 }
+
+func TestCleanupReviewedMatchesGenerationUnderLease(t *testing.T) {
+	h := setup(t)
+	g := cleanupFixture(t, h, "shared_pinned")
+	preview := cleanupOne(t, h, g, true)
+	if preview.ReviewRevision == "" || !preview.Eligible {
+		t.Fatal(preview)
+	}
+	raw, err := h.store.KVGet(t.Context(), generationsNamespace, g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var renewed sharedGeneration
+	if err = json.Unmarshal(raw, &renewed); err != nil {
+		t.Fatal(err)
+	}
+	renewed.CreatedAt = renewed.CreatedAt.Add(time.Second)
+	raw, err = json.Marshal(renewed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = h.store.KVPut(t.Context(), generationsNamespace, g.ID, raw); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.m.CleanupReviewed(t.Context(), g.ID, preview.ReviewRevision, "operator")
+	if err != nil || len(got.Generations) != 1 || !got.Generations[0].Changed || got.Generations[0].Removed {
+		t.Fatal(got, err)
+	}
+	if _, err = h.store.KVGet(t.Context(), generationsNamespace, g.ID); err != nil {
+		t.Fatal(err)
+	}
+}

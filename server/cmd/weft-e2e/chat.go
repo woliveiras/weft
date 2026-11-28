@@ -63,6 +63,8 @@ func consoleFixtureResponse(request *llm.ChatRequest) (*llm.ChatResponse, error)
 		toolName, arguments = "prepare_task_environment", `{"task":"Release sandbox fixture"}`
 	case "Build the environment for the shared build workflow.":
 		toolName, arguments = "prepare_workflow_environment", `{"environmentWorkflow":"chat-shared-build","title":"Build shared environment"}`
+	case "Clean shared_reviewone and shared_reviewtwo.":
+		toolName, arguments = "clean_shared_generations", `{"generationIds":"shared_reviewone shared_reviewtwo"}`
 	case "Route the release draft to the publishing queue.":
 		toolName, arguments = "edit_task_draft", `{"task":"Routable release draft","newInputChannel":"publish","newMessageType":"release.publish"}`
 	case "Replace the editorial payload with a JSON object setting section to release.":

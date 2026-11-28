@@ -523,6 +523,14 @@ function OperationReviewCard({sessionId, review, now, canConfirm, onDecide, onVi
   sessionId:string; review:ChatOperationReview; now:number; canConfirm:boolean; onDecide:(decision:'confirm'|'decline')=>void; onView:(anchor:string)=>void;
   onPRAction:PRAction; onChannelChoice:ChannelChoice;
 }) {
+  if ('sharedCleanup' in review) return <section className="chat-agent-review" aria-label="Shared environment cleanup">
+    <h3>Remove shared images and caches</h3><p>Each generation is checked again before removal. Generations in use are retained.</p>
+    <ul>{review.sharedCleanup.map((item,index)=><li key={item.id}><strong>{item.id}</strong> · <code>{item.image}</code>
+      {item.caches?.map(cache=><div key={cache.volume}><code>{cache.volume}</code> · {cache.path}</div>)}
+      <span>{(review.cleanupResults?.[index] ?? (review.state==='unknown'?'unknown':'')).replaceAll('_',' ')}</span></li>)}</ul>
+    {review.state==='awaiting_confirmation' && <ReviewDecisionControls expiresAt={review.expiresAt} now={now} canConfirm={canConfirm} confirmLabel="Remove selected generations" onDecide={onDecide}/>}
+    <p role="status">{review.state==='applying'?'Checking and removing selected generations…':review.state==='incomplete'?'Cleanup finished with retained or unconfirmed items.':review.state==='applied'?'All selected generations were removed.':review.state==='declined'?'Cleanup declined.':review.state==='unknown'?'Some cleanup receipts could not be confirmed.':''}</p>
+  </section>;
   if ('budgetRaise' in review) return <BudgetRaiseCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   if ('skill' in review) return <ChatSkillCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   if ('pr' in review) return <ChatPRCard sessionId={sessionId} review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}

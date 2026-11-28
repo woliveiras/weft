@@ -288,6 +288,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if err := seedCleanupGenerations(ctx, a); err != nil {
+		return err
+	}
 	closeJiraFixture, err := installNativeJiraFixture(ctx, a)
 	if err != nil {
 		return err

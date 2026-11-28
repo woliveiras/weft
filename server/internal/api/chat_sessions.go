@@ -330,6 +330,8 @@ func (s *Server) dispatchChatPlan(ctx context.Context, actor Identity, sessionID
 		return s.reviewChatWorkflow(ctx, actor, sessionID, plan)
 	case chat.PrepareTaskEnvironment:
 		return s.reviewChatEnvironment(ctx, actor, sessionID, plan)
+	case chat.CleanSharedGenerations:
+		return s.reviewChatSharedCleanup(ctx, actor, sessionID, plan)
 	case chat.PrepareWorkflowEnvironment:
 		return s.reviewChatWorkflowEnvironment(ctx, actor, sessionID, plan)
 	case chat.CorrectTask:

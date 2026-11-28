@@ -26,6 +26,7 @@ func TestNativeOperationToolsCoverTheSupportedPlans(t *testing.T) {
 		{"inspect_execution", `{"executionId":"exe_details"}`, Plan{Kind: "execution.inspect", ExecutionID: "exe_details"}},
 		{"inspect_task", task, Plan{Kind: "task.inspect", Task: "Release notes"}},
 		{"prepare_task_environment", task, Plan{Kind: "task.prepare_environment", Task: "Release notes"}},
+		{"clean_shared_generations", `{"generationIds":"shared_alpha shared_beta"}`, Plan{Kind: CleanSharedGenerations, GenerationIDs: "shared_alpha shared_beta"}},
 		{"prepare_workflow_environment", `{"environmentWorkflow":"Review changes"}`, Plan{Kind: "workflow.prepare_environment", EnvironmentWorkflow: "Review changes"}},
 		{"start_task", task, Plan{Kind: "task.start", Task: "Release notes"}},
 		{"cancel_task", task, Plan{Kind: "task.cancel", Task: "Release notes"}},

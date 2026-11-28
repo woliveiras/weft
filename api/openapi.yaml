@@ -3283,6 +3283,7 @@ components:
             - {$ref: "#/components/schemas/ChatTaskRetryReview"}
             - {$ref: "#/components/schemas/ChatCorrectionReview"}
             - {$ref: "#/components/schemas/ChatEnvironmentReview"}
+            - {$ref: "#/components/schemas/ChatCleanupReview"}
             - {$ref: "#/components/schemas/ChatWorkflowEnvironmentReview"}
             - {$ref: "#/components/schemas/ChatCatalogPublicationReview"}
             - {$ref: "#/components/schemas/ChatAgentAdoptionReview"}
@@ -3738,6 +3739,32 @@ components:
                 definitionHash: {type: string}
                 definition: {type: string}
                 repositories: {type: array, items: {type: string}}
+    ChatCleanupReview:
+      allOf:
+        - {$ref: "#/components/schemas/ChatReviewState"}
+        - type: object
+          required: [sharedCleanup]
+          properties:
+            sharedCleanup:
+              type: array
+              items:
+                type: object
+                required: [id, revision, image]
+                properties:
+                  id: {type: string}
+                  revision: {type: string}
+                  image: {type: string}
+                  caches:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        volume: {type: string}
+                        path: {type: string}
+            cleanupResults:
+              type: array
+              description: Durable per-generation results in the order of the reviewed list.
+              items: {type: string, enum: [removed, already_absent, in_use, changed, incomplete, unknown]}
     ChatWorkflowEnvironmentReview:
       allOf:
         - {$ref: "#/components/schemas/ChatReviewState"}

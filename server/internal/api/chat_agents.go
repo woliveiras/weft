@@ -126,8 +126,14 @@ func (s *Server) decideStoredChatReview(ctx context.Context, actor Identity, ses
 		if review.PRPublication != nil {
 			timeout = chatPRPublicationTimeout
 		}
+		if len(review.SharedCleanup) > 0 {
+			timeout = 2 * time.Minute
+		}
 		settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 		defer cancel()
+		if len(review.SharedCleanup) > 0 {
+			return s.applyChatSharedCleanup(settleCtx, actor, sessionID, review)
+		}
 		if review.Environment != nil {
 			return s.applyChatEnvironment(settleCtx, actor, sessionID, review)
 		}
@@ -265,6 +271,16 @@ func (s *Server) chatAgentReceipt(ctx context.Context, review *chat.OperationRev
 func (s *Server) reconcileChatReviews(ctx context.Context, owner string, session *chat.Session) (*chat.Session, error) {
 	for _, message := range session.Messages {
 		review := message.Review
+		if review != nil && len(review.SharedCleanup) > 0 {
+			if review.State == chat.ReviewApplying && time.Since(review.ClaimedAt) > 2*time.Minute+5*time.Second {
+				var err error
+				session, err = s.chatStore().FinishReview(ctx, owner, session.ID, review.ID, chat.ReviewUnknown, 0)
+				if err != nil {
+					return nil, err
+				}
+			}
+			continue
+		}
 		if review != nil && review.ExecutionCancel != nil && (review.State == chat.ReviewApplying || review.State == chat.ReviewAccepted || review.State == chat.ReviewUnknown) {
 			var err error
 			session, err = s.observeChatExecutionCancel(ctx, owner, session, review)

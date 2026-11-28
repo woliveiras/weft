@@ -32,14 +32,16 @@ type sharedGeneration struct {
 	sharedEnvironment
 }
 type CleanupItem struct {
-	Missing  bool         `json:"missing,omitempty"`
-	ID       string       `json:"id"`
-	Image    string       `json:"image"`
-	Caches   []CacheMount `json:"caches,omitempty"`
-	UsedBy   []string     `json:"usedBy,omitempty"`
-	Eligible bool         `json:"eligible"`
-	Removed  bool         `json:"removed"`
-	Error    string       `json:"error,omitempty"`
+	ReviewRevision string       `json:"-"`
+	Changed        bool         `json:"changed,omitempty"`
+	Missing        bool         `json:"missing,omitempty"`
+	ID             string       `json:"id"`
+	Image          string       `json:"image"`
+	Caches         []CacheMount `json:"caches,omitempty"`
+	UsedBy         []string     `json:"usedBy,omitempty"`
+	Eligible       bool         `json:"eligible"`
+	Removed        bool         `json:"removed"`
+	Error          string       `json:"error,omitempty"`
 }
 type CleanupResult struct {
 	DryRun         bool              `json:"dryRun"`
@@ -104,6 +106,19 @@ func (m *Manager) trackGeneration(ctx context.Context, key string, s sharedEnvir
 // IDs after rechecking their references under the same lease used by builders.
 // No daemon-wide prune, forced removal or workspace/private-volume cleanup.
 func (m *Manager) CleanupShared(ctx context.Context, ids []string, dryRun bool, actor string) (result *CleanupResult, err error) {
+	return m.cleanupShared(ctx, ids, dryRun, actor, "")
+}
+
+// CleanupReviewed removes one generation only if the record checked under the
+// reuse lease still matches the record shown to the administrator.
+func (m *Manager) CleanupReviewed(ctx context.Context, id, revision, actor string) (*CleanupResult, error) {
+	if !reuseID.MatchString(revision) {
+		return nil, ErrInvalidCleanup
+	}
+	return m.cleanupShared(ctx, []string{id}, false, actor, revision)
+}
+
+func (m *Manager) cleanupShared(ctx context.Context, ids []string, dryRun bool, actor, revision string) (result *CleanupResult, err error) {
 	if (!dryRun && len(ids) == 0) || len(ids) > 100 {
 		return nil, ErrInvalidCleanup
 	}
@@ -174,14 +189,17 @@ func (m *Manager) CleanupShared(ctx context.Context, ids []string, dryRun bool, 
 			}
 			continue
 		}
-		item := CleanupItem{ID: id, Image: g.Image, Caches: g.Caches}
+		item := CleanupItem{ID: id, Image: g.Image, Caches: g.Caches, ReviewRevision: fmt.Sprintf("%x", sha256.Sum256(records[id]))}
 		itemErr := m.withReuseLease(ctx, g.Key, io.Discard, func(ctx context.Context) error {
 			// Another cleanup may have completed while this request waited.
-			if _, e := m.opt.Store.KVGet(ctx, generationsNamespace, id); errors.Is(e, storage.ErrNotFound) {
+			if current, e := m.opt.Store.KVGet(ctx, generationsNamespace, id); errors.Is(e, storage.ErrNotFound) {
 				item.Removed = true
 				return nil
 			} else if e != nil {
 				return e
+			} else if revision != "" && (revision != item.ReviewRevision || !bytes.Equal(current, records[id])) {
+				item.Changed = true
+				return nil
 			}
 			used, e := m.generationUsers(ctx, g)
 			if e != nil {

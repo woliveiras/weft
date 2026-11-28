@@ -44,6 +44,7 @@ var (
 // always resolved against the caller's permitted resources before it is used.
 type Plan struct {
 	Query                 string
+	GenerationIDs         string
 	EnvironmentWorkflow   string
 	Trigger               TriggerControlDraft
 	Scale                 WorkflowScaleDraft
@@ -151,6 +152,8 @@ func decodePlan(body string) (Plan, error) {
 		}
 		value := strings.TrimSpace(*input)
 		switch key {
+		case "generationIds":
+			plan.GenerationIDs = value
 		case "environmentWorkflow":
 			plan.EnvironmentWorkflow = value
 		case "triggerTarget":
@@ -364,6 +367,9 @@ func decodePlan(body string) (Plan, error) {
 	if plan.Kind != ControlWorkflow && (seen["controlWorkflow"] || seen["controlNode"] || seen["controlAction"]) {
 		return Plan{}, ErrInvalidPlan
 	}
+	if seen["generationIds"] && plan.Kind != CleanSharedGenerations {
+		return Plan{}, ErrInvalidPlan
+	}
 	if seen["environmentWorkflow"] && plan.Kind != PrepareWorkflowEnvironment {
 		return Plan{}, ErrInvalidPlan
 	}
@@ -377,6 +383,10 @@ func decodePlan(body string) (Plan, error) {
 		return Plan{}, ErrInvalidPlan
 	}
 	switch plan.Kind {
+	case CleanSharedGenerations:
+		if _, err := CleanupSelection(plan.GenerationIDs); err != nil || seen["task"] || seen["question"] {
+			return Plan{}, ErrInvalidPlan
+		}
 	case PrepareWorkflowEnvironment:
 		if !shortLabel(plan.EnvironmentWorkflow) || seen["task"] || seen["question"] {
 			return Plan{}, ErrInvalidPlan
