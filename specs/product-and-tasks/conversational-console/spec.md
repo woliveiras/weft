@@ -569,6 +569,8 @@ For Bitbucket Cloud PRs, Chat offers the diff and draft analysis at the reviewed
 
 Data Center inline publication requires an administrator to enable it for the exact connection and the workflow to grant `scm.pull_request.comment` for that connection. Existing and new connections default to disabled. A changed repository or server requires fresh enablement. Each operator publication still reviews selected comments at both pinned commits.
 
+For an input channel change, the same task review shows the current and proposed channels, receiving agents and message types. If the saved input is custom JSON, the operator chooses whether to keep it, replace it or use the default title and description. The exact resulting payload must be visible before confirmation. Opening the review or selecting a payload does not edit or start the task.
+
 Chat may open a diff viewer, a protected preview or a credential form in
 context. The owning service authorizes the interaction. A secret goes directly
 to the credential handler, outside message history, model input and telemetry.
