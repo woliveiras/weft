@@ -840,8 +840,10 @@ checkout has its own Git history and branch under the execution workspace.
 The runtime requires shared Docker isolation for this layout. The parent
 workspace is mounted read-only and each checkout inherits the node's workspace
 access. Local-only tasks complete when their required checks and workflow gates
-pass. A required PR also needs an approved combined candidate and a confirmed
-PR for each changed member. An unchanged member receives no PR. A PR task
+pass. With Automatic authorization, passing the combined checks allows the result
+agent to push and open PRs on the bound connections. Supervised modes also
+require candidate review. Completion requires a confirmed PR for each changed
+member at the same combined candidate. An unchanged member receives no PR. A PR task
 with no changes reports the unmet requirement.
 
 Project check names are qualified, for example `infra.test` and `infra.joint`.

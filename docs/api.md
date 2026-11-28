@@ -1043,7 +1043,7 @@ can read the frozen patch for a changed member at
 An administrator can reconcile an outstanding delivery on a task in
 `delivery_pending` with `POST /api/v1/tasks/{tid}/repositories/{alias}/deliver`,
 the current task revision in `If-Match` and body `{"confirm":true}`. The
-gateway checks authorization, the approved candidate, current check evidence
+gateway checks task authorization, the combined candidate covered by Automatic consent or human review, current check evidence
 and the remote before applying either operation. Previous confirmed PRs
 remain attached to the original task.
 
