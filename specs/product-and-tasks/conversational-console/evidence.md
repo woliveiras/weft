@@ -438,3 +438,7 @@ The HTTP/SQLite test `TestChatProtectedApprovalUsesNativeRoleAndPrivateEvidence`
 ### S50a — Reviewed catalog parameter removals
 
 The authenticated adoption test declines one review, confirms another twice and submits a stale proposal. SQLite retains the sibling's pin, the selected node's remaining override and its local instructions. Unit tests bind the sorted removal list to the review digest and reject unrelated definition changes. In Chromium, the operator reopened the review before confirming. The card displayed the obsolete parameter name without its value, and an independent graph read verified the saved result. [Adoption API test](../../../server/internal/api/chat_adoptions_test.go) · [Browser journey](../../../web/e2e/chat-session.spec.ts)
+
+### S54a — Discover shared generations before selecting cleanup targets
+
+The Chromium cleanup journey started with a read-only question and displayed both eligible generation IDs from the native dry run. The operator then requested a separate review by ID. The HTTP/SQLite tests exercised empty inventory, reader and operator restrictions and an unreadable generation record. Unit tests cover continuation across pages, partial verification and exclusion of missing resources. [Query tests](../../../server/internal/chat/generation_query_test.go) · [Authenticated API test](../../../server/internal/api/chat_generation_query_test.go) · [Chromium journey](../../../web/e2e/chat-cleanup.spec.ts)

@@ -17,7 +17,7 @@ func (s *Server) chatReadTools(actor Identity) []chat.ReadTool {
 	if !actor.Role.Allows(config.RoleViewer) {
 		return nil
 	}
-	return []chat.ReadTool{
+	reads := []chat.ReadTool{
 		{Schema: chat.TaskQuerySchema(), Read: func(ctx context.Context, args json.RawMessage) (chat.ToolObservation, error) {
 			ctx, finish := observeChatOperation(ctx, "query_tasks")
 			result, err := s.queryChatTasks(ctx, actor, args)
@@ -37,6 +37,15 @@ func (s *Server) chatReadTools(actor Identity) []chat.ReadTool {
 			return result, err
 		}},
 	}
+	if actor.Role.Allows(config.RoleAdmin) {
+		reads = append(reads, chat.ReadTool{Schema: chat.GenerationQuerySchema(), Read: func(ctx context.Context, args json.RawMessage) (chat.ToolObservation, error) {
+			ctx, finish := observeChatOperation(ctx, chat.ListSharedGenerations)
+			result, err := s.querySharedGenerations(ctx, actor, args)
+			finish(err)
+			return result, err
+		}})
+	}
+	return reads
 }
 
 func (s *Server) queryChatSpend(ctx context.Context, actor Identity, args json.RawMessage) (chat.ToolObservation, error) {
@@ -100,4 +109,27 @@ func (s *Server) queryChatTasks(ctx context.Context, actor Identity, args json.R
 	// inventory view can establish ordinal references for a later action.
 	inventory := &chat.Inventory{Area: "tasks", TaskMode: query.Mode, TaskStatus: query.Status, Total: &result.Total, Items: []chat.InventoryReference{}}
 	return chat.ToolObservation{Data: data, Inventory: inventory, Destination: "tasks", Title: query.Title}, nil
+}
+
+func (s *Server) querySharedGenerations(ctx context.Context, actor Identity, args json.RawMessage) (chat.ToolObservation, error) {
+	if !actor.Role.Allows(config.RoleAdmin) {
+		return chat.ToolObservation{}, tools.ErrDenied
+	}
+	query, err := chat.ParseGenerationQuery(args)
+	if err != nil {
+		return chat.ToolObservation{}, err
+	}
+	if s.Environments == nil {
+		return chat.ToolObservation{}, chat.ErrReadUnavailable
+	}
+	preview, err := s.Environments.CleanupShared(ctx, nil, true, actor.Name)
+	if err != nil {
+		return chat.ToolObservation{}, errors.Join(chat.ErrReadUnavailable, err)
+	}
+	page, err := query.Observe(preview.Generations)
+	if err != nil {
+		return chat.ToolObservation{}, err
+	}
+	data, err := json.Marshal(page)
+	return chat.ToolObservation{Data: data, Destination: "resources", Title: "Shared environment generations"}, err
 }

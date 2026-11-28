@@ -6,6 +6,11 @@ test('shared cleanup retains a newly referenced generation and reopens per-item 
   expect((await request.put('/api/v1/chat/settings',{headers:{...headers,'If-Match':String(settings.revision)},data:{provider:'e2e',name:'fixture'}})).ok()).toBe(true);
   await page.addInitScript(()=>localStorage.setItem('weftToken','e2e-admin-token'));
   await page.goto('/');
+  await page.getByRole('textbox',{name:'Message',exact:true}).fill('Which shared generations can I clean?');
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  await expect(page.getByText(/shared_reviewone · eligible/)).toBeVisible();
+  await expect(page.getByText(/shared_reviewtwo · eligible/)).toBeVisible();
+  await expect(page.getByRole('region',{name:'Shared environment cleanup'})).toHaveCount(0);
   await page.getByRole('textbox',{name:'Message',exact:true}).fill('Clean shared_reviewone and shared_reviewtwo.');
   await page.getByRole('button',{name:'Send',exact:true}).click();
   const review=page.getByRole('region',{name:'Shared environment cleanup'});

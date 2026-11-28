@@ -269,7 +269,7 @@ inspect the saved scope or edit a project preference.
 
 For a channel-bound draft, ask Chat to change the input channel, the message type or both. The review shows the current and proposed channels and their receiving agents. For a custom payload, choose **Keep current JSON**, **Replace JSON** or **Use task title and description**. Select **Review payload choice** to inspect the exact JSON, then **Save input route**. Reopening the conversation restores the recorded choice. Saving the draft leaves the task waiting for its separate admission.
 
-Administrators can request cleanup of named shared environment generations in Chat. Review each image and its cache volumes before selecting **Remove selected generations**. Weft checks the references again under the build lease for that generation. Each item has its own outcome. If an item is in use, a sibling can still be removed. Reopening the same review shows its recorded results. To retry an incomplete item, request a fresh review for its ID.
+An administrator can ask “Which shared environment generations can I clean?” Chat lists registered generation IDs by current eligibility and can fetch another page. If Weft cannot check a generation, its eligibility stays unknown. To request cleanup, name the generation IDs in a separate message. Review each image and its cache volumes before selecting **Remove selected generations**. Weft checks the references again under the build lease for that generation. Each item has its own outcome. If an item is in use, a sibling can still be removed. Reopening the same review shows its recorded results. To retry an incomplete item, request a fresh review for its ID.
 
 ## Decide a pending approval
 

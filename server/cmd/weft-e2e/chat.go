@@ -19,6 +19,17 @@ func consoleFixtureResponse(request *llm.ChatRequest) (*llm.ChatResponse, error)
 		return nil, errors.New("missing Chat fixture input")
 	}
 	last := request.Messages[len(request.Messages)-1]
+	if last.Role == llm.RoleTool && last.Name == chat.ListSharedGenerations {
+		var observed chat.GenerationPage
+		if err := json.Unmarshal([]byte(last.Content), &observed); err != nil {
+			return nil, err
+		}
+		var rows []string
+		for _, item := range observed.Items {
+			rows = append(rows, item.ID+" · "+item.Status)
+		}
+		return &llm.ChatResponse{Message: llm.ChatMessage{Role: llm.RoleAssistant, Content: strings.Join(rows, "\n")}}, nil
+	}
 	if last.Role == llm.RoleTool && last.Name == "query_tasks" {
 		var observation chat.TaskQueryResult
 		if err := json.Unmarshal([]byte(last.Content), &observation); err != nil {
@@ -65,6 +76,8 @@ func consoleFixtureResponse(request *llm.ChatRequest) (*llm.ChatResponse, error)
 		toolName, arguments = "prepare_workflow_environment", `{"environmentWorkflow":"chat-shared-build","title":"Build shared environment"}`
 	case "Reject the release notes tool request.":
 		toolName, arguments = "decide_approval", `{"approvalId":"apr_reviewtool","approvalDecision":"reject"}`
+	case "Which shared generations can I clean?":
+		toolName, arguments = chat.ListSharedGenerations, `{"status":"eligible"}`
 	case "Clean shared_reviewone and shared_reviewtwo.":
 		toolName, arguments = "clean_shared_generations", `{"generationIds":"shared_reviewone shared_reviewtwo"}`
 	case "Route the release draft to the publishing queue.":
