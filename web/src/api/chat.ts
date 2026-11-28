@@ -132,6 +132,7 @@ export interface ChatPRReview extends ChatReviewState {
 }
 
 interface ChatPRAnalysis {
+  inlinePublication?: boolean;
   number: number; provider: string; connection: string; repository: string; head: string; base: string; draft?: boolean;
   graph: string; node: string; version: number; modelProvider: string; modelName: string;
 }

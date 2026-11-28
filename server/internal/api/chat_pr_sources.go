@@ -111,7 +111,7 @@ func (s *Server) prLookupTargets(ctx context.Context, selector chat.PRSelector) 
 				}
 				c := repo.connection
 				target := manualPRTarget{proposal: chat.PRAnalysis{Number: number, Connection: c.Name, ConnectionRevision: c.UpdatedAt.UTC().Format(time.RFC3339Nano),
-					Provider: c.Kind, Repository: c.Repository, Graph: latest.ID, Version: latest.Version, Node: n.ID,
+					InlinePublication: c.InlinePublication, Provider: c.Kind, Repository: c.Repository, Graph: latest.ID, Version: latest.Version, Node: n.ID,
 					Run: latest.RunID, Channel: channel, ModelProvider: n.Model.Provider, ModelName: n.Model.Name}, grant: grant}
 				if ready {
 					repo.reviewers = append(repo.reviewers, target)

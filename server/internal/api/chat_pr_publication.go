@@ -24,7 +24,16 @@ func (s *Server) chatPRCommentGrant(ctx context.Context, p chat.PRAnalysis) (dom
 	if p.Provider == "bitbucket-cloud" {
 		return domain.ToolGrant{}, fmt.Errorf("%w: Bitbucket Cloud supports pinned analysis only; inline publication cannot pin a comment to the reviewed commit", storage.ErrConflict)
 	}
-	if p.Provider != "github" || p.Draft || s.Gateway == nil {
+	if p.Provider == "bitbucket-dc" {
+		conn, err := s.SCM.Get(ctx, p.Connection)
+		if err != nil {
+			return domain.ToolGrant{}, err
+		}
+		if conn.Kind != p.Provider || !conn.SupportsInlineComments() || conn.UpdatedAt.UTC().Format(time.RFC3339Nano) != p.ConnectionRevision {
+			return domain.ToolGrant{}, fmt.Errorf("%w: enable inline publication on the reviewed Data Center connection and request a fresh analysis", storage.ErrConflict)
+		}
+	}
+	if (p.Provider != "github" && p.Provider != "bitbucket-dc") || p.Draft || s.Gateway == nil {
 		return domain.ToolGrant{}, fmt.Errorf("%w: this provider or draft PR does not support reviewed line comment publication", storage.ErrConflict)
 	}
 	g, record, err := s.Engine.GetGraph(ctx, p.Graph, 0)
@@ -89,7 +98,7 @@ func (s *Server) prepareChatPRComments(w http.ResponseWriter, r *http.Request) e
 		return err
 	}
 	diff, err := s.pinnedChatPRDiff(ctx, actor, p.Analysis)
-	if err != nil || !chat.AnchorsPRComments(diff, p.Comments) {
+	if err != nil || !p.AnchorsComments(diff) {
 		return fmt.Errorf("%w: the PR changed or a selected comment is not on a pinned changed line", storage.ErrConflict)
 	}
 	session, err = s.chatStore().AddPRCommentReview(ctx, actor.chatOwner, session.ID, p, time.Now())
@@ -108,7 +117,7 @@ func (s *Server) applyChatPRComments(ctx context.Context, actor Identity, sessio
 		if err == nil {
 			var diff string
 			diff, err = s.pinnedChatPRDiff(ctx, actor, p.Analysis)
-			if err == nil && !chat.AnchorsPRComments(diff, p.Comments) {
+			if err == nil && !p.AnchorsComments(diff) {
 				err = errPRRead
 			}
 		}

@@ -59,6 +59,16 @@ type reviewCommentReceipt struct {
 	Marker string `json:"marker"`
 }
 
+type inlineCommentProvider interface {
+	ReadPullRequest(context.Context, int) (ReviewSnapshot, error)
+	writeInlineComment(context.Context, int, string, string, ReviewComment, string) (int64, error)
+	findInlineComment(context.Context, int, string, string, ReviewComment, string) (int64, error)
+}
+
+func (c Connection) SupportsInlineComments() bool {
+	return c.Kind == "github" || c.Kind == "bitbucket-dc" && c.InlinePublication
+}
+
 type reviewCommentTool struct{ m Manager }
 type reviewedCommentKey struct{}
 
@@ -76,7 +86,7 @@ func InvokeReviewedComments(ctx context.Context, gw *tools.Gateway, principal *t
 func (reviewCommentTool) Name() string       { return CapReviewComment }
 func (reviewCommentTool) Capability() string { return CapReviewComment }
 func (reviewCommentTool) Description() string {
-	return "Allow an operator to publish reviewed line comments through Chat on a granted GitHub pull request. Reconciliation only reads the prior attempt."
+	return "Allow an operator to publish reviewed line comments through Chat on a granted pull request. Reconciliation only reads the prior attempt."
 }
 func (reviewCommentTool) SchemaFor(*tools.Principal) (llm.ToolSchema, bool) {
 	return llm.ToolSchema{}, false
@@ -118,14 +128,14 @@ func (t reviewCommentTool) Invoke(ctx context.Context, inv *tools.Invocation) (*
 		return nil, err
 	}
 	c, err := t.m.Get(ctx, a.Connection)
-	if err != nil || a.ConnectionRevision != c.UpdatedAt.UTC().Format(time.RFC3339Nano) || c.Kind != "github" {
+	if err != nil || a.ConnectionRevision != c.UpdatedAt.UTC().Format(time.RFC3339Nano) || !c.SupportsInlineComments() {
 		return nil, errors.New("current SCM connection is unavailable for this reviewed revision")
 	}
 	p, token, err := t.m.Open(c)
 	if err != nil {
 		return nil, errors.New("could not open the reviewed SCM connection")
 	}
-	g, ok := p.(*github)
+	g, ok := p.(inlineCommentProvider)
 	if !ok {
 		return nil, errors.New("commit-anchored comments are unavailable for this adapter")
 	}
@@ -154,7 +164,7 @@ func reviewCommentKey(c Connection, a ReviewCommentsRequest, comment ReviewComme
 	return reviewCommentReceiptPrefix + hex.EncodeToString(sum[:])
 }
 
-func (t reviewCommentTool) publish(ctx context.Context, principal *tools.Principal, c Connection, g *github, a ReviewCommentsRequest, comment ReviewComment) ReviewCommentResult {
+func (t reviewCommentTool) publish(ctx context.Context, principal *tools.Principal, c Connection, g inlineCommentProvider, a ReviewCommentsRequest, comment ReviewComment) ReviewCommentResult {
 	key := reviewCommentKey(c, a, comment)
 	row, err := t.m.Store.GetSetting(ctx, key)
 	unknown := ReviewCommentResult{State: "unknown", Code: "receipt_unconfirmed"}
@@ -180,7 +190,7 @@ func (t reviewCommentTool) publish(ctx context.Context, principal *tools.Princip
 		if revision, err = t.save(ctx, key, 0, r, principal.Actor); err != nil {
 			return unknown
 		}
-		id, err = g.writeInlineComment(ctx, a.Number, a.HeadSHA, comment, reviewCommentBody(comment.Body, r.Marker))
+		id, err = g.writeInlineComment(ctx, a.Number, a.HeadSHA, a.BaseSHA, comment, reviewCommentBody(comment.Body, r.Marker))
 		if err != nil {
 			if !definiteCommentRefusal(err) {
 				return unknown
@@ -198,7 +208,7 @@ func (t reviewCommentTool) publish(ctx context.Context, principal *tools.Princip
 			return unknown
 		}
 		revision = row.Revision
-		id, err = g.findInlineComment(ctx, a.Number, a.HeadSHA, comment, reviewCommentBody(comment.Body, r.Marker))
+		id, err = g.findInlineComment(ctx, a.Number, a.HeadSHA, a.BaseSHA, comment, reviewCommentBody(comment.Body, r.Marker))
 		if err != nil || id == 0 {
 			return unknown
 		}

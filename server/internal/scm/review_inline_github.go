@@ -25,7 +25,7 @@ func (r githubInlineReceipt) matches(head string, comment ReviewComment, body st
 	return r.ID > 0 && r.Body == body && r.Path == comment.Path && r.Side == comment.Side && line == comment.Line && commit == head
 }
 
-func (g *github) writeInlineComment(ctx context.Context, number int, head string, comment ReviewComment, body string) (int64, error) {
+func (g *github) writeInlineComment(ctx context.Context, number int, head, _ string, comment ReviewComment, body string) (int64, error) {
 	h, err := g.reviewHTTP()
 	if err != nil {
 		return 0, err
@@ -42,7 +42,7 @@ func (g *github) writeInlineComment(ctx context.Context, number int, head string
 	return received.ID, nil
 }
 
-func (g *github) findInlineComment(ctx context.Context, number int, head string, comment ReviewComment, body string) (int64, error) {
+func (g *github) findInlineComment(ctx context.Context, number int, head, _ string, comment ReviewComment, body string) (int64, error) {
 	h, err := g.reviewHTTP()
 	if err != nil {
 		return 0, err

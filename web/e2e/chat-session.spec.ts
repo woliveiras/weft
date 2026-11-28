@@ -1180,3 +1180,72 @@ test('inherits the workflow profile and shares changes between Chat and task set
   const auth=await (await request.get(`/api/v1/tasks/${task.id}/authorization`,{headers})).json();
   expect(auth).toMatchObject({workflowProfile:'automatic',workflowVersion:1,record:{source:'task',mode:'manual',workflowVersion:1,revision:2}});
 });
+
+test('publishes a selected Data Center line after opt-in and reconciles the pinned receipt', async ({page, request}) => {
+  await selectFixtureModel(request);
+  const base = 'b'.repeat(40), head = 'a'.repeat(40);
+  const pr = '/rest/api/1.0/projects/TEAM/repos/dc-repo/pull-requests/418';
+  const repository = {project:{key:'TEAM'},slug:'dc-repo'};
+  let writes = 0;
+  let receipt: Record<string, unknown> | undefined;
+  const remote = createServer(async (req, res) => {
+    const url = new URL(req.url!, 'http://localhost');
+    if (req.method === 'GET' && url.pathname === pr) {
+      res.end(JSON.stringify({id:418,state:'OPEN',title:'Data Center change',fromRef:{id:'refs/heads/feature',latestCommit:head,repository},
+        toRef:{id:'refs/heads/main',latestCommit:base,repository},links:{self:[{href:'https://fixture.example/pr/418'}]}}));
+    } else if (req.method === 'GET' && url.pathname === pr+'/diff' && url.searchParams.get('sinceId') === base && url.searchParams.get('untilId') === head) {
+      res.end(JSON.stringify({fromHash:base,toHash:head,truncated:false,diffs:[{destination:{components:['file']},
+        hunks:[{segments:[{type:'ADDED',lines:[{destination:1,line:'fixture change'}]}]}]}]}));
+    } else if (req.method === 'POST' && url.pathname === pr+'/comments') {
+      let input = '';
+      for await (const chunk of req) input += chunk;
+      const {anchor,text} = JSON.parse(input);
+      writes++;
+      receipt = {id:773,state:'OPEN',text,anchor:{...anchor,path:{components:[anchor.path]}}};
+      res.destroy();
+    } else if (req.method === 'GET' && url.pathname === pr+'/comments' && url.searchParams.get('fromHash') === base &&
+      url.searchParams.get('toHash') === head && url.searchParams.get('diffType') === 'RANGE' && url.searchParams.get('path') === 'file') {
+      res.end(JSON.stringify({isLastPage:true,values:[receipt]}));
+    } else { res.writeHead(404).end(); }
+  });
+  await new Promise<void>(resolve => remote.listen(0,'127.0.0.1',resolve));
+  try {
+    const connection = await request.post('/api/v1/scm/connections',{headers,data:{name:'dc-review',kind:'bitbucket-dc',
+      repository:'TEAM/dc-repo',token:'synthetic-dc-review-token',apiUrl:`http://127.0.0.1:${(remote.address() as AddressInfo).port}`}});
+    expect(connection.ok()).toBe(true);
+    const saved = await connection.json();
+    const graph = await request.post('/api/v1/graphs',{headers,data:{metadata:{id:'dc-reviewer'},spec:{
+      nodes:[{id:'reader',prompt:'Review the change.',runtime:{kind:'native'},model:{provider:'e2e',name:'fixture'},loop:{mode:'event'},
+        tools:[{name:'scm.pull_request.read',repositories:['dc-review']},{name:'scm.pull_request.comment',repositories:['dc-review']}]}],
+      channels:[{id:'in',to:['reader']}]}}});
+    expect(graph.status()).toBe(201);
+    expect((await request.post('/api/v1/graphs/dc-reviewer/start',{headers})).ok()).toBe(true);
+    await expect.poll(async () => (await (await request.get('/api/v1/graphs/dc-reviewer',{headers})).json()).record.state).toBe('running');
+    await page.addInitScript(() => localStorage.setItem('weftToken','e2e-operator-token'));
+    await page.goto('/');
+    const inspect = async () => {
+      await send(page,'Revise o PR 418 em TEAM/dc-repo.');
+      const review = page.getByRole('region',{name:'Review PR #418'}).last();
+      await review.getByRole('button',{name:'Analyze PR #418'}).click();
+      await expect(review.getByText('Add a boundary test for the fixture change.')).toBeVisible();
+      return review;
+    };
+    const disabled = await inspect();
+    await expect(disabled.getByRole('button',{name:'Review selected comments'})).toHaveCount(0);
+    expect((await request.put('/api/v1/scm/connections/dc-review/inline-publication',{headers,data:{revision:saved.updatedAt,enabled:true}})).ok()).toBe(true);
+    const review = await inspect();
+    await review.getByRole('checkbox',{name:/added line 1/}).check();
+    await review.getByRole('button',{name:'Review selected comments'}).click();
+    const publication = page.getByRole('region',{name:'Publish comments on PR #418'});
+    expect(writes).toBe(0);
+    await publication.getByRole('button',{name:'Publish 1 comment',exact:true}).click();
+    await expect(publication.getByText(/Unknown · Publication receipt/)).toBeVisible();
+    await page.reload();
+    await publication.getByRole('button',{name:'Reconcile comment receipts'}).click();
+    await expect(publication.getByText('Published · Provider comment 773')).toBeVisible();
+    expect(writes).toBe(1);
+    expect(receipt).toMatchObject({anchor:{diffType:'RANGE',fromHash:base,toHash:head,path:{components:['file']},fileType:'TO',lineType:'ADDED',line:1}});
+  } finally {
+    await new Promise<void>((resolve,reject) => remote.close(err => err ? reject(err) : resolve()));
+  }
+});

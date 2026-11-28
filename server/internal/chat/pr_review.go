@@ -31,6 +31,7 @@ func (p PRSelector) Valid() bool {
 // PRAnalysis contains only the immutable source identity and the execution
 // destination. Repository content is never stored in a conversation proposal.
 type PRAnalysis struct {
+	InlinePublication  bool   `json:"inlinePublication,omitempty"`
 	Number             int    `json:"number"`
 	Connection         string `json:"connection"`
 	ConnectionRevision string `json:"connectionRevision"`

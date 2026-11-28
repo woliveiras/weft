@@ -3379,6 +3379,7 @@ components:
         repository: {type: string}
         connection: {type: string}
         connectionRevision: {type: string}
+        inlinePublication: {type: boolean, description: Administrator enabled Data Center line comment publication for this connection revision.}
         head: {type: string}
         base: {type: string}
         headRef: {type: string}

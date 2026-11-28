@@ -62,7 +62,7 @@ export function ChatPRCard({ sessionId, review, now, canConfirm, onDecide, onVie
     {state === 'queued' && <p role="status">Review dispatched. Waiting for the workflow result.</p>}
     {state === 'applied' && <><h4>Draft review</h4><p className="run-summary">{review.prSummary}</p>
       {!!review.prComments?.length && <ChatPRCommentSelection comments={review.prComments} enabled={canConfirm} unavailableExplained={pr.provider === 'bitbucket-cloud'}
-        onPrepare={pr.provider === 'github' && !pr.draft ? onPrepare : undefined}/>}
+        onPrepare={(pr.provider === 'github' || (pr.provider === 'bitbucket-dc' && pr.inlinePublication)) && !pr.draft ? onPrepare : undefined}/>}
     </>}
     {state === 'incomplete' && <p role="status">The workflow could not complete this review.</p>}
     {state === 'unknown' && <p role="status">The outcome is unknown. Inspect the workflow history before requesting another review.</p>}

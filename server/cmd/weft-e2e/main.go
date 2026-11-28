@@ -43,7 +43,7 @@ func (analysisProvider) Models(context.Context) ([]llm.ModelInfo, error) {
 	return []llm.ModelInfo{{ID: "fixture", Provider: "e2e"}, {ID: "fixture-other", Provider: "e2e"}}, nil
 }
 func (analysisProvider) Chat(_ context.Context, r *llm.ChatRequest) (*llm.ChatResponse, error) {
-	if r.Metadata["graph"] == "manual-review" && len(r.Tools) == 0 && len(r.Messages) == 2 && strings.Contains(r.Messages[1].Content, "fixture change") {
+	if (r.Metadata["graph"] == "manual-review" || r.Metadata["graph"] == "dc-reviewer") && len(r.Tools) == 0 && len(r.Messages) == 2 && strings.Contains(r.Messages[1].Content, "fixture change") {
 		return &llm.ChatResponse{Message: llm.ChatMessage{Role: llm.RoleAssistant, Content: `{"summary":"Add a boundary test for the fixture change.","comments":[{"path":"file","side":"RIGHT","line":1,"body":"Add a boundary test for the new value."},{"path":"file","side":"LEFT","line":1,"body":"Explain why the original value was removed."}]}`}}, nil
 	}
 	if r.Metadata["operation"] == "chat_interpretation" || r.Metadata["operation"] == "chat_answer" {

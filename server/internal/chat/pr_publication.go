@@ -54,6 +54,18 @@ func parsePRDraft(output string) (string, []PRDraftComment) {
 	return draft.Summary, comments
 }
 
+func (p PRCommentPublication) AnchorsComments(diff string) bool {
+	if p.Analysis.Provider != "bitbucket-dc" {
+		return AnchorsPRComments(diff, p.Comments)
+	}
+	for _, comment := range p.Comments {
+		if _, ok := scm.DataCenterCommentAnchor(diff, p.Analysis.Head, p.Analysis.Base, comment.ReviewComment); !ok {
+			return false
+		}
+	}
+	return len(p.Comments) > 0
+}
+
 func (p PRCommentPublication) Request(reconcile bool) scm.ReviewCommentsRequest {
 	a := p.Analysis
 	comments := make([]scm.ReviewComment, 0, len(p.Comments))

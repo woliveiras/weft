@@ -73,6 +73,8 @@ func consoleFixtureResponse(request *llm.ChatRequest) (*llm.ChatResponse, error)
 		toolName, arguments = "guide_workflow_node", `{"guideWorkflow":"guidance-sample","guideNode":"reader","guideReplica":"0","guidance":"Summarize the warnings.","title":"Guide the reader"}`
 	case "Set local instructions for reader in instruction-sample to review test changes.":
 		toolName, arguments = "edit_workflow_instructions", `{"instructionWorkflow":"instruction-sample","instructionNode":"reader","localInstructions":"Review test changes.","title":"Review workflow instructions"}`
+	case "Revise o PR 418 em TEAM/dc-repo.":
+		toolName, arguments = "analyze_pull_request", `{"prNumber":"418","prRepository":"TEAM/dc-repo","title":"Review a pull request"}`
 	case "Revise o PR 418.", "Revise o PR 418 em team/repo.":
 		toolName, arguments = "analyze_pull_request", `{"prNumber":"418","title":"Review a pull request"}`
 	case "Open the connections list for OAuth setup.":
