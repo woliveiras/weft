@@ -115,13 +115,20 @@ func (m Manager) Review(ctx context.Context, id string) (*Review, error) {
 	return r, err
 }
 
-// UsesWorkflowGrants selects the delivery contract for the execution copy.
-func (m Manager) UsesWorkflowGrants(ctx context.Context, id string, workflow *domain.Graph) (bool, error) {
-	if workflow.Spec.Task != nil && workflow.Spec.Task.AuthorizationProfile.IsProfile() {
-		return true, nil
-	}
+// PreparationMode selects the saved override before the versioned workflow default.
+// Dispatch separately verifies the sealed execution scope.
+func (m Manager) PreparationMode(ctx context.Context, id string, workflow *domain.Graph) (Mode, error) {
 	rec, err := m.record(ctx, id)
-	return rec != nil && rec.Mode.IsProfile(), err
+	if err != nil {
+		return "", err
+	}
+	if rec != nil {
+		return rec.Mode, nil
+	}
+	if workflow.Spec.Task != nil && workflow.Spec.Task.AuthorizationProfile.IsProfile() {
+		return workflow.Spec.Task.AuthorizationProfile, nil
+	}
+	return Ask, nil
 }
 
 func (m Manager) record(ctx context.Context, id string) (*Record, error) {
@@ -223,45 +230,56 @@ func (m Manager) Ensure(ctx context.Context, id, actor string) error {
 
 // Check is called at gateway admission and again immediately before invocation.
 func (m Manager) Check(ctx context.Context, p *tools.Principal, t tools.Tool, mandatory bool, args json.RawMessage) (bool, string, error) {
+	required, consent, err := m.CheckDispatch(ctx, p, t, mandatory, args)
+	return required, consent.Stamp, err
+}
+
+// DispatchConsent identifies the persisted policy used for a gateway decision.
+type DispatchConsent struct {
+	Mode  Mode
+	Stamp string
+}
+
+func (m Manager) CheckDispatch(ctx context.Context, p *tools.Principal, t tools.Tool, mandatory bool, args json.RawMessage) (bool, DispatchConsent, error) {
 	if !strings.HasPrefix(p.GraphID, "task-run-") {
-		return mandatory, "", nil
+		return mandatory, DispatchConsent{}, nil
 	}
 	g, err := m.Store.GetGraph(ctx, p.GraphID, 0)
 	if err != nil {
-		return false, "", err
+		return false, DispatchConsent{}, err
 	}
 	id := g.Metadata.Labels[domain.LabelTask]
 	if id == "" || domain.TaskExecutionID(id) != p.GraphID || g.Metadata.ID != p.GraphID || g.Metadata.Version != p.GraphVersion {
-		return false, "", ErrDenied
+		return false, DispatchConsent{}, ErrDenied
 	}
 	d, err := (taskconfig.Manager{Store: m.Store}).Get(ctx, id)
 	if err != nil {
-		return false, "", err
+		return false, DispatchConsent{}, err
 	}
 	if d.ExecutionGraphID != p.GraphID || (d.Status != "starting" && d.Status != "running") {
-		return false, "", ErrDenied
+		return false, DispatchConsent{}, ErrDenied
 	}
 	review, err := m.Review(ctx, id)
 	if err != nil {
-		return false, "", err
+		return false, DispatchConsent{}, err
 	}
 	if review.Record == nil {
 		if g.Metadata.Labels[domain.LabelTaskConsent] == "required" || review.WorkflowProfile.IsProfile() {
-			return false, "", ErrDenied
+			return false, DispatchConsent{}, ErrDenied
 		}
 		// Historical execution copies created before consent records existed.
-		return mandatory, "legacy", nil
+		return mandatory, DispatchConsent{Stamp: "legacy"}, nil
 	}
 	rec := review.Record
 	currentScope, scopeErr := executionScope(g)
 	if scopeErr != nil {
-		return false, "", scopeErr
+		return false, DispatchConsent{}, scopeErr
 	}
 	if rec.ExecutionScope == "" || rec.ExecutionScope != currentScope {
-		return false, "", ErrDenied
+		return false, DispatchConsent{}, ErrDenied
 	}
 	if rec.Scope != review.Scope {
-		return false, "", ErrDenied
+		return false, DispatchConsent{}, ErrDenied
 	}
 	kind := "process"
 	if p.Sandbox != nil {
@@ -271,10 +289,10 @@ func (m Manager) Check(ctx context.Context, p *tools.Principal, t tools.Tool, ma
 		// Multi-repository progress is pinned. Recheck the live policy before a new effect.
 		latest, err := m.Store.GetGraph(ctx, d.GraphID, 0)
 		if err != nil {
-			return false, "", err
+			return false, DispatchConsent{}, err
 		}
 		if latest.Metadata.Version != d.GraphVersion {
-			return false, "", ErrDenied
+			return false, DispatchConsent{}, ErrDenied
 		}
 	}
 	required, err := Approval(rec.Mode, t.Capability(), kind, mandatory)
@@ -282,7 +300,7 @@ func (m Manager) Check(ctx context.Context, p *tools.Principal, t tools.Tool, ma
 		routine := routineTool(t.Name(), kind)
 		if t.Name() == "git.push" || t.Name() == "scm.pull_request.create" {
 			if !boundDelivery(d.Repositories, args) {
-				return false, "", fmt.Errorf("%w: choose a repository, connection and base branch in task delivery", ErrDenied)
+				return false, DispatchConsent{}, fmt.Errorf("%w: choose a repository, connection and base branch in task delivery", ErrDenied)
 			}
 			routine = true
 		}
@@ -290,7 +308,7 @@ func (m Manager) Check(ctx context.Context, p *tools.Principal, t tools.Tool, ma
 			required = !routine
 		}
 	}
-	return required, fmt.Sprintf("%s:%d:%s", id, rec.Revision, rec.Mode), err
+	return required, DispatchConsent{Mode: rec.Mode, Stamp: fmt.Sprintf("%s:%d:%s", id, rec.Revision, rec.Mode)}, err
 }
 
 func executionScope(g *domain.Graph) (string, error) {

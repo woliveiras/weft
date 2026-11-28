@@ -2,6 +2,7 @@ package scm
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,8 +32,19 @@ type RepositoryReceipt struct {
 	Base        string       `json:"base"`
 	Head        string       `json:"head"`
 	Candidate   string       `json:"candidate"`
+	TaskConsent string       `json:"taskConsent,omitempty"`
 	PullRequest *PullRequest `json:"pullRequest,omitempty"`
 	Message     string       `json:"message,omitempty"`
+}
+
+// AutomaticCandidate identifies every admitted checkout, including unchanged
+// siblings. JSON encodes string map keys in sorted order across restarts.
+func AutomaticCandidate(states map[string]workspace.RepositoryState) (string, error) {
+	b, err := json.Marshal(states)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("automatic:%x", sha256.Sum256(b)), nil
 }
 
 func receiptKey(graph, alias, phase string) string {
@@ -113,42 +125,53 @@ func (m Manager) deliverRepository(ctx context.Context, inv *tools.Invocation, c
 	if phase == "pull_request" {
 		tool = pullRequestTool{m: m}
 	}
-	authorization := func() (string, error) {
+	authorization := func() (taskauth.DispatchConsent, error) {
 		if p.TaskID == "" {
-			return "", nil
+			return taskauth.DispatchConsent{}, nil
 		}
-		_, scope, err := (taskauth.Manager{Store: m.Store}).Check(ctx, p, tool, false, inv.Args)
+		_, scope, err := (taskauth.Manager{Store: m.Store}).CheckDispatch(ctx, p, tool, false, inv.Args)
 		return scope, err
 	}
 	consent, err := authorization()
 	if err != nil {
 		return nil, err
 	}
-	if inv.TaskConsent != "" && consent != inv.TaskConsent {
-		return nil, review.ErrStale
+	if inv.TaskConsent != "" && consent.Stamp != inv.TaskConsent {
+		return nil, fmt.Errorf("%w: task authorization changed before delivery", tools.ErrDenied)
 	}
-	candidate := func() (map[string]workspace.RepositoryState, *review.Record, error) {
+	automatic := consent.Mode == taskauth.Automatic && inv.TaskConsent != ""
+	candidate := func() (map[string]workspace.RepositoryState, string, error) {
 		states, err := workspace.RepositoryStates(ctx, dir, p.Repositories)
 		if err != nil {
-			return nil, nil, err
+			return nil, "", err
 		}
 		for _, r := range p.Repositories {
 			s := states[r.Alias]
 			if s.Dirty || s.Branch != "weft/"+p.GraphID {
-				return nil, nil, fmt.Errorf("%s: commit or preserve all changes on the task branch before delivery", r.Alias)
+				return nil, "", fmt.Errorf("%s: commit or preserve all changes on the task branch before delivery", r.Alias)
 			}
 		}
 		blockers, err := tools.RepositoryCheckBlockers(ctx, m.Store, p.GraphID, p.Repositories, states)
 		if err != nil {
-			return nil, nil, err
+			return nil, "", err
 		}
 		if len(blockers) > 0 {
-			return nil, nil, fmt.Errorf("required checks: %s", strings.Join(blockers, ", "))
+			return nil, "", fmt.Errorf("required checks: %s", strings.Join(blockers, ", "))
 		}
-		approved, err := review.New(review.Options{Store: m.Store}).ApprovedRepositories(ctx, p.GraphID, states)
-		return states, approved, err
+		record, err := review.New(review.Options{Store: m.Store}).RepositoryReview(ctx, p.GraphID, states)
+		if err != nil {
+			return nil, "", err
+		}
+		if record != nil {
+			return states, record.ID, nil
+		}
+		if !automatic {
+			return nil, "", fmt.Errorf("%w: the combined candidate needs human review", review.ErrStale)
+		}
+		id, err := AutomaticCandidate(states)
+		return states, id, err
 	}
-	states, approved, err := candidate()
+	states, candidateID, err := candidate()
 	if err != nil {
 		return nil, err
 	}
@@ -173,12 +196,16 @@ func (m Manager) deliverRepository(ctx context.Context, inv *tools.Invocation, c
 		}
 	}
 	// A human or network wait may outlive the candidate and connection review.
-	fresh, record, err := candidate()
+	staleCandidate := review.ErrStale
+	if automatic {
+		staleCandidate = fmt.Errorf("%w: the combined commits changed during delivery; rerun required checks and retry", storage.ErrConflict)
+	}
+	fresh, freshID, err := candidate()
 	if err != nil {
 		return nil, err
 	}
-	if record.ID != approved.ID || fresh[repo.Alias] != state {
-		return nil, review.ErrStale
+	if freshID != candidateID || fresh[repo.Alias] != state {
+		return nil, staleCandidate
 	}
 	verifyScope := func() error {
 		current, err := m.Get(ctx, c.Name)
@@ -190,17 +217,20 @@ func (m Manager) deliverRepository(ctx context.Context, inv *tools.Invocation, c
 			return err
 		}
 		if !current.UpdatedAt.Equal(c.UpdatedAt) || authorized != consent {
-			return review.ErrStale
+			return fmt.Errorf("%w: delivery connection or task authorization changed", tools.ErrDenied)
 		}
 		return nil
 	}
 	if err := verifyScope(); err != nil {
 		return nil, err
 	}
-	receipt := RepositoryReceipt{Alias: repo.Alias, Phase: phase, Connection: c.Name, Repository: c.Repository, Branch: expectedBranch, Base: repo.TargetBranch, Head: state.Head, Candidate: approved.ID}
+	receipt := RepositoryReceipt{Alias: repo.Alias, Phase: phase, Connection: c.Name, Repository: c.Repository, Branch: expectedBranch, Base: repo.TargetBranch, Head: state.Head, Candidate: candidateID}
+	if automatic {
+		receipt.TaskConsent = consent.Stamp
+	}
 	err = workspace.WithRepositorySnapshot(ctx, dir, *repo, func(snapshot workspace.RepositoryState, gitDir string) error {
 		if snapshot != state {
-			return review.ErrStale
+			return staleCandidate
 		}
 		prev, revision, e := ReadRepositoryReceipt(ctx, m.Store, p.GraphID, repo.Alias, phase)
 		if e != nil {
@@ -231,18 +261,18 @@ func (m Manager) deliverRepository(ctx context.Context, inv *tools.Invocation, c
 		}
 		confirmed := phase == "push" && remote == state.Head || phase == "pull_request" && pr != nil
 		if !confirmed {
-			if prev != nil && (prev.State == "pending" || prev.State == "unverified" || prev.State == "confirmed" && prev.Head == state.Head && prev.Candidate == approved.ID) {
+			if prev != nil && (prev.State == "pending" || prev.State == "unverified" || prev.State == "confirmed" && prev.Head == state.Head && prev.Candidate == candidateID) {
 				return errors.New("previous delivery outcome is unverified; inspect the remote before retrying")
 			}
 			if err := verifyScope(); err != nil {
 				return err
 			}
-			latest, gate, err := candidate()
+			latest, latestID, err := candidate()
 			if err != nil {
 				return err
 			}
-			if gate.ID != approved.ID || latest[repo.Alias] != state {
-				return review.ErrStale
+			if latestID != candidateID || latest[repo.Alias] != state {
+				return staleCandidate
 			}
 			receipt.State = "pending"
 			revision, e = m.writeReceipt(ctx, inv, &receipt, revision)
@@ -292,6 +322,16 @@ func (m Manager) deliverRepository(ctx context.Context, inv *tools.Invocation, c
 				return errors.New("the provider did not confirm a PR for the reviewed head and base")
 			}
 			receipt.PullRequest = &PullRequest{Number: pr.Number, URL: redactReviewURL(pr.URL, token), Head: pr.Head, Base: pr.Base, HeadSHA: pr.HeadSHA, State: pr.State}
+		}
+		if err := verifyScope(); err != nil {
+			return err
+		}
+		_, currentCandidate, err := candidate()
+		if err != nil {
+			return err
+		}
+		if currentCandidate != candidateID {
+			return staleCandidate
 		}
 		receipt.State = "confirmed"
 		if confirmed && prev != nil && prev.State == "confirmed" && prev.Candidate == receipt.Candidate && prev.Head == receipt.Head {

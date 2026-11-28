@@ -15,6 +15,7 @@ import (
 	"github.com/woliveiras/weft/server/internal/review"
 	"github.com/woliveiras/weft/server/internal/scm"
 	"github.com/woliveiras/weft/server/internal/storage"
+	"github.com/woliveiras/weft/server/internal/taskauth"
 	"github.com/woliveiras/weft/server/internal/taskconfig"
 	"github.com/woliveiras/weft/server/internal/tools"
 	"github.com/woliveiras/weft/server/internal/workspace"
@@ -55,7 +56,7 @@ func (m Manager) prepareCheckouts(ctx context.Context, d *taskconfig.Draft, g *d
 	return nil
 }
 
-func (m Manager) reviewRepositories(ctx context.Context, d *taskconfig.Draft, g *domain.Graph, workflowGrants bool) ([]string, error) {
+func (m Manager) reviewRepositories(ctx context.Context, d *taskconfig.Draft, g *domain.Graph, mode taskauth.Mode) ([]string, error) {
 	var out []string
 	if m.Workspaces == nil {
 		out = append(out, "Task workspaces are unavailable.")
@@ -130,7 +131,7 @@ func (m Manager) reviewRepositories(ctx context.Context, d *taskconfig.Draft, g 
 				}
 			}
 		}
-		if !canReview {
+		if !canReview && mode != taskauth.Automatic {
 			out = append(out, "PR delivery requires an agent with a review.request grant to review all repositories.")
 		}
 		for _, tool := range scm.Tools(scm.Manager{}) {
@@ -139,7 +140,7 @@ func (m Manager) reviewRepositories(ctx context.Context, d *taskconfig.Draft, g 
 			}
 			existing := tools.MatchingGrants(&tools.Principal{Grants: n.Tools}, tool)
 			if len(existing) == 0 {
-				if workflowGrants {
+				if mode.IsProfile() {
 					out = append(out, tool.Name()+": result agent requires a workflow grant for delivery")
 					continue
 				}
@@ -160,7 +161,13 @@ func (m Manager) reviewRepositories(ctx context.Context, d *taskconfig.Draft, g 
 		for _, repo := range d.Repositories {
 			n.Prompt += "\n" + repo.Alias + " uses SCM connection " + repo.SCMConnection + " to " + repo.Repository + " (" + repo.TargetBranch + ")."
 		}
-		n.Prompt += "\nFor each changed repository, stage and commit on its task branch. Run the required checks on the final commits. Request review of the complete workspace, then use git.push and scm.pull_request.create with the reviewed connection for each changed repository. Report partial delivery explicitly."
+		n.Prompt += "\nFor each changed repository, stage and commit on its task branch. Run the required checks on the final commits."
+		if mode.IsProfile() {
+			n.Prompt += " Use git.push and scm.pull_request.create on each bound connection. Automatic task authorization covers the complete checked candidate. If delivery requires candidate review under the current profile, request review of the complete workspace before retrying."
+		} else {
+			n.Prompt += " Request review of the complete workspace, then use git.push and scm.pull_request.create with the reviewed connection for each changed repository."
+		}
+		n.Prompt += " Report partial delivery explicitly."
 	}
 	return out, nil
 }
@@ -243,7 +250,14 @@ func (m Manager) repositoryOutcome(ctx context.Context, v *View) ([]string, erro
 	if err != nil || !wantPR {
 		return blockers, err
 	}
-	approved, approvalErr := review.New(review.Options{Store: m.Store}).ApprovedRepositories(ctx, d.ExecutionGraphID, states)
+	automaticID, err := scm.AutomaticCandidate(states)
+	if err != nil {
+		return nil, err
+	}
+	approved, approvalErr := review.New(review.Options{Store: m.Store}).RepositoryReview(ctx, d.ExecutionGraphID, states)
+	if approvalErr != nil && !errors.Is(approvalErr, review.ErrStale) {
+		return nil, approvalErr
+	}
 	changes := 0
 	for i, repo := range d.Repositories {
 		state := states[repo.Alias]
@@ -257,7 +271,13 @@ func (m Manager) repositoryOutcome(ctx context.Context, v *View) ([]string, erro
 		if err != nil {
 			return nil, err
 		}
-		if state.Dirty || pr == nil || receipt == nil || approvalErr != nil || receipt.Candidate != approved.ID || receipt.State != "confirmed" || receipt.Head != state.Head || receipt.Connection != repo.SCMConnection || receipt.Repository != repo.Repository || pr.HeadSHA != state.Head || pr.Base != repo.TargetBranch || pr.Head != receipt.Branch {
+		validCandidate := false
+		if receipt != nil && approvalErr == nil {
+			automatic := receipt.TaskConsent != "" && receipt.Candidate == automaticID
+			human := approved != nil && receipt.Candidate == approved.ID
+			validCandidate = automatic || human
+		}
+		if state.Dirty || pr == nil || !validCandidate || receipt.State != "confirmed" || receipt.Head != state.Head || receipt.Connection != repo.SCMConnection || receipt.Repository != repo.Repository || pr.HeadSHA != state.Head || pr.Base != repo.TargetBranch || pr.Head != receipt.Branch {
 			blockers = append(blockers, repo.Alias+": missing confirmed PR for the reviewed head")
 		}
 	}

@@ -21,15 +21,15 @@ func (m Manager) prepare(ctx context.Context, d *taskconfig.Draft, source *domai
 	if err != nil {
 		return g, blockers, err
 	}
-	workflowGrants := false
+	mode := taskauth.Ask
 	if len(d.Repositories) > 0 || d.SCMConnection != "" {
-		workflowGrants, err = (taskauth.Manager{Store: m.Store}).UsesWorkflowGrants(ctx, d.ID, source)
+		mode, err = (taskauth.Manager{Store: m.Store}).PreparationMode(ctx, d.ID, source)
 		if err != nil {
 			return nil, nil, err
 		}
 	}
 	if len(d.Repositories) > 0 {
-		blocks, err := m.reviewRepositories(ctx, d, g, workflowGrants)
+		blocks, err := m.reviewRepositories(ctx, d, g, mode)
 		return g, append(blockers, blocks...), err
 	}
 	checkBlocks, err := m.attachChecks(ctx, d, g)
@@ -39,7 +39,7 @@ func (m Manager) prepare(ctx context.Context, d *taskconfig.Draft, source *domai
 	if d.SCMConnection == "" {
 		return g, blockers, err
 	}
-	b, err := m.attachSCM(ctx, d, g, workflowGrants)
+	b, err := m.attachSCM(ctx, d, g, mode.IsProfile())
 	return g, append(blockers, b...), err
 }
 

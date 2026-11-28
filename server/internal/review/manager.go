@@ -822,9 +822,9 @@ func (r *Record) currentFingerprint(ctx context.Context) (string, error) {
 	return Fingerprint(ctx, r.Source)
 }
 
-// ApprovedRepositories requires the latest task-wide decision to cover the
-// exact combined Git and filesystem state supplied to the delivery boundary.
-func (m *Manager) ApprovedRepositories(ctx context.Context, graph string, states map[string]workspace.RepositoryState) (*Record, error) {
+// RepositoryReview verifies any explicit task-wide review against the current
+// combined state. A nil record means that nobody requested a review.
+func (m *Manager) RepositoryReview(ctx context.Context, graph string, states map[string]workspace.RepositoryState) (*Record, error) {
 	rows, err := m.List(ctx)
 	if err != nil {
 		return nil, err
@@ -835,7 +835,10 @@ func (m *Manager) ApprovedRepositories(ctx context.Context, graph string, states
 			latest = r
 		}
 	}
-	if latest == nil || latest.State != "approved" || !maps.Equal(states, latest.Repositories) {
+	if latest == nil {
+		return nil, nil
+	}
+	if latest.State != "approved" || !maps.Equal(states, latest.Repositories) {
 		return nil, fmt.Errorf("%w: the combined candidate needs human review", ErrStale)
 	}
 	hash, err := latest.currentFingerprint(ctx)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -29,9 +30,15 @@ type memberProvider struct {
 	pr                *scm.PullRequest
 	loseReply         bool
 	lookupUnavailable bool
+	beforeIdentity    func()
 }
 
 func (p *memberProvider) Identity(context.Context) (scm.Identity, error) {
+	if p.beforeIdentity != nil {
+		f := p.beforeIdentity
+		p.beforeIdentity = nil
+		f()
+	}
 	return scm.Identity{Repository: p.repository, DefaultBranch: "main", CanPush: true}, nil
 }
 func (p *memberProvider) RemoteURL() string { return "file://" + p.dir }
@@ -59,12 +66,21 @@ func (p *memberProvider) CreatePullRequest(_ context.Context, in scm.PullRequest
 	return p.pr, nil
 }
 func TestReviewedMultiRepositoryDeliveryRecoversOriginalPR(t *testing.T) {
+	exerciseMultiRepositoryDelivery(t, taskauth.Assisted, false)
+}
+func TestAutomaticMultiRepositoryDeliveryRecoversOriginalPR(t *testing.T) {
+	exerciseMultiRepositoryDelivery(t, taskauth.Automatic, false)
+}
+func TestAutomaticDeliveryHonorsRequiredConnectionApproval(t *testing.T) {
+	exerciseMultiRepositoryDelivery(t, taskauth.Automatic, true)
+}
+func exerciseMultiRepositoryDelivery(t *testing.T, mode taskauth.Mode, requireConnectionApproval bool) {
 	m, store := manager(t)
 	providers := map[string]*memberProvider{}
 	scm.RegisterKind("member-fixture", func(c scm.Connection, _ string) (scm.Provider, error) { return providers[c.Name], nil })
 	aliases := []string{"infra", "backend", "frontend"}
 	grants := []domain.ToolGrant{{Name: "git.push", Repositories: aliases}, {Name: "scm.pull_request.create", Repositories: aliases}}
-	source := &domain.Graph{Metadata: domain.GraphMetadata{ID: "delivery"}, Spec: domain.GraphSpec{Task: &domain.TaskDefaults{AuthorizationProfile: taskauth.Assisted}, Nodes: []domain.Node{{ID: "result", Tools: grants, Isolation: domain.IsolationSpec{Mode: domain.IsolationDocker}}}}}
+	source := &domain.Graph{Metadata: domain.GraphMetadata{ID: "delivery"}, Spec: domain.GraphSpec{Task: &domain.TaskDefaults{AuthorizationProfile: mode}, Nodes: []domain.Node{{ID: "result", Tools: grants, Isolation: domain.IsolationSpec{Mode: domain.IsolationDocker}}}}}
 	if _, err := store.SaveGraph(ctx, source, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +105,7 @@ func TestReviewedMultiRepositoryDeliveryRecoversOriginalPR(t *testing.T) {
 		git(t, dest, "checkout", "-qb", "weft/"+graphID)
 		name := "acme/" + alias
 		providers[alias] = &memberProvider{fake: &fake{}, t: t, repository: name, dir: bare, loseReply: alias == "backend"}
-		c, err := m.Save(ctx, scm.Input{Name: alias, Kind: "member-fixture", Repository: name, GitURL: "file://" + bare, Token: ptr(token), RequirePullRequestApproval: ptr(false)}, "admin", false)
+		c, err := m.Save(ctx, scm.Input{Name: alias, Kind: "member-fixture", Repository: name, GitURL: "file://" + bare, Token: ptr(token), RequirePullRequestApproval: ptr(requireConnectionApproval)}, "admin", false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,14 +138,6 @@ func TestReviewedMultiRepositoryDeliveryRecoversOriginalPR(t *testing.T) {
 	if _, err = tasks.Transition(ctx, d, "running", "admin"); err != nil {
 		t.Fatal(err)
 	}
-	reviews := review.New(review.Options{Store: store, Root: t.TempDir()})
-	record, err := reviews.Create(ctx, g, "result", 0, "execution", dir, review.Request{Title: "Three projects", Instructions: "Inspect each change."})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = reviews.Decide(ctx, record.ID, "approved", "without_execution", "operator", "", int64(record.Generation)); err != nil {
-		t.Fatal(err)
-	}
 	p := principal(dir, domain.ToolGrant{Name: "git.push", Repositories: aliases}, domain.ToolGrant{Name: "scm.pull_request.create", Repositories: aliases})
 	p.GraphID, p.GraphVersion, p.NodeID, p.TaskID = graphID, 1, "result", d.ID
 	p.Repositories = bindings
@@ -143,6 +151,39 @@ func TestReviewedMultiRepositoryDeliveryRecoversOriginalPR(t *testing.T) {
 	}
 	gw := gateway(t, m)
 	gw.TaskAuthorization = authorization.Check
+	if requireConnectionApproval {
+		if err := call(gw, "infra", "git.push"); err != nil {
+			t.Fatal(err)
+		}
+		if err := call(gw, "infra", "scm.pull_request.create"); err == nil || providers["infra"].created != 0 {
+			t.Fatalf("mandatory connection approval missing: %v", err)
+		}
+		return
+	}
+	if mode == taskauth.Assisted {
+		if err := call(gw, "infra", "git.push"); err == nil {
+			t.Fatal("assisted delivery omitted candidate review")
+		}
+		reviews := review.New(review.Options{Store: store, Root: t.TempDir()})
+		record, err := reviews.Create(ctx, g, "result", 0, "execution", dir, review.Request{Title: "Three projects", Instructions: "Inspect each change."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = reviews.Decide(ctx, record.ID, "approved", "without_execution", "operator", "", int64(record.Generation)); err != nil {
+			t.Fatal(err)
+		}
+
+	} else {
+		// An otherwise clean sibling changes while the provider verifies its identity.
+		// Rechecking only the repository being published would miss this.
+		sibling := filepath.Join(dir, "frontend")
+		base := git(t, sibling, "rev-parse", "HEAD")
+		providers["infra"].beforeIdentity = func() { git(t, sibling, "commit", "--allow-empty", "-qm", "new sibling commit") }
+		if err := call(gw, "infra", "git.push"); err == nil || git(t, providers["infra"].dir, "for-each-ref") != "" {
+			t.Fatalf("published stale candidate: %v", err)
+		}
+		git(t, sibling, "reset", "--hard", base)
+	}
 	for _, alias := range aliases {
 		if err := call(gw, alias, "git.push"); err != nil {
 			t.Fatal(err)
@@ -181,6 +222,31 @@ func TestReviewedMultiRepositoryDeliveryRecoversOriginalPR(t *testing.T) {
 		rr, _, err := scm.ReadRepositoryReceipt(ctx, store, graphID, alias, "pull_request")
 		if err != nil || rr == nil || rr.State != "confirmed" || rr.PullRequest.HeadSHA != git(t, providers[alias].dir, "rev-parse", "refs/heads/weft/"+graphID) || providers[alias].created != 1 {
 			t.Fatal(alias, rr, err)
+		}
+	}
+	if mode == taskauth.Automatic {
+		if !strings.HasPrefix(receipt.Candidate, "automatic:") || !strings.HasSuffix(receipt.TaskConsent, ":automatic") {
+			t.Fatalf("missing automatic receipt: %+v", receipt)
+		}
+		reviews, err := review.New(review.Options{Store: store}).List(ctx)
+		if err != nil || len(reviews) != 0 {
+			t.Fatalf("unexpected human reviews: %d %v", len(reviews), err)
+		}
+		// A live reduction invalidates the decision even during a provider wait.
+		providers["infra"].beforeIdentity = func() {
+			r, err := authorization.Review(ctx, d.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = authorization.Save(ctx, d.ID, taskauth.Assisted, r.Scope, r.Record.Revision, "admin", true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err = call(gw, "infra", "git.push"); err == nil {
+			t.Fatal("accepted stale automatic consent")
+		}
+		if err = call(gw, "infra", "scm.pull_request.create"); err == nil {
+			t.Fatal("reduced profile bypassed review")
 		}
 	}
 	if git(t, providers["frontend"].dir, "for-each-ref") != "" || providers["frontend"].created != 0 {

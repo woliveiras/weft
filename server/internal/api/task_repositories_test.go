@@ -195,7 +195,7 @@ func TestMultiRepositoryDockerTask(t *testing.T) {
 	if image == "" {
 		t.Skip("set WEFT_TEST_TASK_DOCKER_IMAGE to a local Git + BusyBox image")
 	}
-	for _, mode := range []string{"complete", "recover", "cancel", "unchanged", "local"} {
+	for _, mode := range []string{"complete", "recover", "cancel", "unchanged", "local", "automatic"} {
 		t.Run(mode, func(t *testing.T) { runRepositoryDockerTask(t, image, mode) })
 	}
 }
@@ -336,7 +336,9 @@ fi
 		model.calls = nil
 		model.add("check.run", map[string]string{"name": "infra.test"})
 	}
-	model.add("review.request", map[string]string{"title": "Health endpoint", "instructions": "Check the client and probe."})
+	if mode != "automatic" {
+		model.add("review.request", map[string]string{"title": "Health endpoint", "instructions": "Check the client and probe."})
+	}
 	for _, alias := range aliases {
 		if mode == "local" || mode == "unchanged" || alias == "frontend" && loseReply {
 			break
@@ -347,6 +349,20 @@ fi
 	model.add("finish", map[string]string{"signal": "confirm_stop", "summary": "Delivered all three repositories"})
 	a.Models.Add(llm.ProviderConfig{Name: model.Name(), Type: "mock", DefaultModel: "fixture"}, model)
 	graph := fmt.Sprintf(`{"metadata":{"id":"member-workflow","name":"Health checks"},"spec":{"nodes":[{"id":"editor","runtime":{"kind":"native"},"prompt":"Implement the cross-repository endpoint.","model":{"provider":"member-model","name":"fixture"},"loop":{"mode":"once"},"isolation":{"mode":"docker","image":%q},"limits":{"turnTimeout":"180s","maxToolCalls":50},"tools":["filesystem.read","filesystem.write","git.read","git.write","shell.exec","review.request"]}]}}`, image)
+	if mode == "automatic" {
+		var spec domain.Graph
+		if err := json.Unmarshal([]byte(graph), &spec); err != nil {
+			t.Fatal(err)
+		}
+		spec.Spec.Task = &domain.TaskDefaults{AuthorizationProfile: taskauth.Automatic}
+		node := spec.Node("editor")
+		node.Tools = []domain.ToolGrant{{Name: "filesystem.read"}, {Name: "filesystem.write"}, {Name: "git.read"}, {Name: "git.write"}, {Name: "shell.exec"}, {Name: "git.push", Repositories: aliases}, {Name: "scm.pull_request.create", Repositories: aliases}}
+		data, err := json.Marshal(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		graph = string(data)
+	}
 	if c := call(t, srv, "POST", "/api/v1/graphs", adminTok, "application/json", graph, nil); c != 201 {
 		t.Fatalf("workflow %d", c)
 	}
@@ -397,8 +413,12 @@ fi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = auth.Save(t.Context(), d.ID, taskauth.Full, scope.Scope, 0, "fixture-admin", true); err != nil {
-		t.Fatal(err)
+	if mode != "automatic" {
+		if _, err = auth.Save(t.Context(), d.ID, taskauth.Full, scope.Scope, 0, "fixture-admin", true); err != nil {
+			t.Fatal(err)
+		}
+	} else if scope.StartConsent().Mode != taskauth.Automatic {
+		t.Fatal("automatic profile not inherited")
 	}
 	type startResult struct {
 		code int
@@ -422,6 +442,9 @@ fi
 		reviews, err := a.Reviews.List(t.Context())
 		if err != nil {
 			t.Fatal(err)
+		}
+		if mode == "automatic" && len(reviews) > 0 {
+			t.Fatal("automatic delivery requested human review")
 		}
 		for _, r := range reviews {
 			if r.State == "pending" {
