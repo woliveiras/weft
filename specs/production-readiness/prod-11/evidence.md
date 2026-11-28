@@ -1,5 +1,19 @@
 # PROD-11 verification notes
 
+## Outgoing review and approval verification on 2026-11-28
+
+| Command or probe | Result |
+| --- | --- |
+| `make test-pre-push` | Passed with synthetic commits and disposable OpenSSH keys. Covered regular changes, sensitive changes, intermediate sensitive edits later reverted, a zero remote base, absent or untrusted approval, approval replay with a different base or candidate, whitespace errors and automatic test failure after a valid approval. |
+| `make review BASE=HEAD CANDIDATE=HEAD` | Passed in the local clone and reported an empty outgoing change without a review requirement. |
+| Interactive `make review-approve` | A disposable repository and pseudo-terminal rejected the wrong confirmation SHA, recorded an approval after the correct confirmation and verified the resulting signature. |
+| `make check build` | Passed in an isolated source snapshot. The targeted hook suite was rerun after adding review from a nested working directory. |
+| `shellcheck .githooks/pre-push .githooks/review scripts/test-pre-push.sh` and `git diff --check` | Passed. |
+| Mermaid parser | Both Git hook flowcharts in the contributor guide parsed successfully. |
+
+Local validation used synthetic signing configuration. The maintainer signing
+identity and remote delivery remain to be qualified in the publisher environment.
+
 ## Direct-to-main verification on 2026-11-28
 
 Local checks ran in the current checkout using the Docker toolchains in

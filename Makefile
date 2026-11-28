@@ -34,10 +34,18 @@ test-egress: ## Real runtime/build/setup HTTP/HTTPS allowlist and isolation chec
 test-environment-policy: ## Installation policy network checks on the dedicated daemon (cached alpine:3.22 required)
 	./scripts/test-environment-policy.sh
 
-.PHONY: check test-pre-push
+.PHONY: check review review-approve test-pre-push
 # The Go integration suites start their own compilers and subprocesses.
 check: export GOFLAGS ?= -p=1
 check: lint test test-pre-push ## Run local lint, Go and web tests, and the pre-push hook regression
+
+review review-approve: export BASE ?= refs/remotes/origin/main
+review review-approve: export CANDIDATE ?= HEAD
+review: ## Report checks and review requirements for BASE..CANDIDATE
+	.githooks/review report "$$BASE" "$$CANDIDATE"
+
+review-approve: ## Sign a sensitive review for BASE..CANDIDATE in a maintainer terminal
+	.githooks/review approve "$$BASE" "$$CANDIDATE"
 
 test: test-go test-web ## Run Go and web test suites
 

@@ -7,7 +7,8 @@ merged into core — put them behind one of the extension interfaces instead
 
 ## Development setup
 
-Install Git and Make. Docker with Compose is required for the container workflow:
+Install Git, Make and OpenSSH `ssh-keygen` with SSH signature support.
+Docker with Compose is required for the container workflow:
 Go runs in a container through `scripts/go.sh`, and Compose starts the full stack.
 Console tests use the Dockerfile's Node.js/pnpm toolchain. These targets
 do not skip when their required tools are missing.
@@ -146,13 +147,45 @@ git config --local core.hooksPath .githooks
 ```
 
 If the clone already has custom hooks, integrate
-[`pre-push`](.githooks/pre-push) with that setup. For an outgoing update to
-`main`, the hook runs `make check` in a temporary copy of the outgoing commit
-stored under the clone's Git directory so Docker can mount it.
+[`pre-push`](.githooks/pre-push) and [`review`](.githooks/review) with that
+setup. For an outgoing update to `main`, the hook reviews the exact remote base
+and candidate supplied by Git. It checks diff whitespace and requires a
+maintainer signature for sensitive changes. It then runs `make check` in a
+temporary copy of the candidate under the clone's Git directory so Docker can
+mount it.
 Commit the intended changes first. Uncommitted and untracked files stay in
 your checkout. A failed check stops the push, and you can run `make check`
 directly while developing. The check defaults to serial Go packages, and
 the containerized web tests use two Vitest workers.
+
+Run `make review` after committing the candidate. It uses `origin/main` and
+`HEAD` by default. For another remote or a specific pair, use
+`make review BASE=<base-sha> CANDIDATE=<candidate-sha>`. The report shows
+outgoing commits and net changes without printing file contents. Sensitive
+paths include authorization, credential handling, sandbox and deployment
+code, migrations, dependency manifests and the repository's own checks and
+agent instructions. The hook also checks intermediate commits, including
+changes that were reverted before the candidate.
+
+For a sensitive update, configure OpenSSH signature verification on the
+maintainer's publisher. Add an allowed-signers entry with principal
+`weft-maintainer` followed by the maintainer's dedicated SSH **public** signing
+key to `${XDG_CONFIG_HOME:-$HOME/.config}/weft/review_allowed_signers`.
+After reviewing the diff and the reported sensitive commits, run
+`make review-approve BASE=<base-sha> CANDIDATE=<candidate-sha>` with
+`WEFT_REVIEW_SIGNING_KEY` set to the signing key path. Enter the full candidate
+SHA at the prompt. The detached signature is saved under
+`${XDG_STATE_HOME:-$HOME/.local/state}/weft/reviews`. If the base or candidate
+changes, review and sign the new pair. Ordinary changes run the automated
+checks without a signature.
+
+For agent isolation, keep the push identity, signing capability and
+allowed-signers file outside the agent's environment. Use trusted copies of
+`pre-push` and `review` together in the publisher's hooks directory, under
+maintainer control. From the publishing clone, the maintainer can call that
+trusted `review` script directly with `report` or `approve` and the same
+base and candidate arguments. The hook enforces the policy in that publisher.
+A local hook in an agent-writable clone is a local control.
 
 GitHub Actions runs `make check`, `make build` and `make test-e2e-smoke` after
 each push to `main`. It reports against the commit that arrived and keeps
@@ -160,6 +193,50 @@ the Playwright report, failure screenshots and traces for seven days when
 produced. Both local and GitHub checks run without a minimum coverage
 percentage. The [web guide](web/README.md#browser-smoke) shows how to run
 the browser smoke locally.
+
+#### Pre-push checks
+
+```mermaid
+flowchart TD
+    Start["Git invokes pre-push"] --> Target{"Update with a candidate for remote main?"}
+    Target -->|No| Ignore["Continue without Weft checks for this ref"]
+    Target -->|Yes| Range["Read the remote base and candidate SHA from Git"]
+    Range --> Diff{"Can the range be read and does its diff pass the whitespace check?"}
+    Diff -->|No| Block["Block the push and report the failure"]
+    Diff -->|Yes| Sensitive{"Sensitive path in the net diff or an outgoing commit?"}
+    Sensitive -->|No| Check["Run make check in a temporary copy of the candidate"]
+    Sensitive -->|Yes| Signature{"Trusted signature for this base and candidate?"}
+    Signature -->|No| Block
+    Signature -->|Yes| Check
+    Check --> Result{"Did make check pass?"}
+    Result -->|No| Block
+    Result -->|Yes| Send["Return success so Git can send the update"]
+    Send --> CI["GitHub Actions validates the SHA received on main"]
+```
+
+#### Manual approval for a sensitive update
+
+```mermaid
+flowchart TD
+    Commit["Commit the candidate on main"] --> Report["Run make review for the base and candidate"]
+    Report --> Sensitive{"Does the report require approval?"}
+    Sensitive -->|No| Push["Run git push and let pre-push validate the update"]
+    Sensitive -->|Yes| Inspect["Maintainer reviews the diff and sensitive outgoing commits"]
+    Inspect --> Decision{"Approve the reviewed changes?"}
+    Decision -->|No| Revise["Revise the changes and review the new candidate"]
+    Revise --> Commit
+    Decision -->|Yes| Approve["Run make review-approve for the reviewed pair"]
+    Approve --> Confirm["Enter the full candidate SHA and sign with the maintainer key"]
+    Confirm --> Signed{"Was the SHA confirmed and the signer verified?"}
+    Signed -->|No| Retry["Resolve the signing or confirmation error"]
+    Retry --> Approve
+    Signed -->|Yes| Stored["Store the verified signature outside the checkout"]
+    Stored --> Push
+    Push --> Match{"If approval is required, does it match the pair supplied by Git?"}
+    Match -->|Yes or no approval required| Checks["Continue with make check"]
+    Match -->|No| Block["Block the push and show the actual base and candidate"]
+    Block --> Report
+```
 
 ## Ground rules
 
