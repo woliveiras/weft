@@ -571,6 +571,8 @@ Data Center inline publication requires an administrator to enable it for the ex
 
 For an input channel change, the same task review shows the current and proposed channels, receiving agents and message types. If the saved input is custom JSON, the operator chooses whether to keep it, replace it or use the default title and description. The exact resulting payload must be visible before confirmation. Opening the review or selecting a payload does not edit or start the task.
 
+For shared environment cleanup, an administrator reviews the selected generations, images and cache volumes. At confirmation Weft rechecks each generation independently, preserves any now in use, and reports each outcome. A changed item does not prevent cleanup of eligible siblings.
+
 Chat may open a diff viewer, a protected preview or a credential form in
 context. The owning service authorizes the interaction. A secret goes directly
 to the credential handler, outside message history, model input and telemetry.
