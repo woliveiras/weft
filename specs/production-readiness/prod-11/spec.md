@@ -29,6 +29,8 @@ The local command uses the documented Go and web toolchains. The browser smoke u
 - **AC-002 — Red checks.** Repository import, API permission and persistence, and MCP authentication regressions remain visible in the check results. Execution, check or setup failures propagate as failures. The browser job retains its report and any failure traces or screenshots.
 - **AC-003 — Local push protection.** A contributor enables the versioned `pre-push` hook once per clone. For an update to remote `main`, it runs `make check` against the exact outgoing commit in a disposable directory and aborts the push if the check fails. Dirty files are ignored, and the hook leaves the checkout and unrelated ref updates alone.
 - **AC-004 — Browser smoke.** Using the production web build and disposable API, Chromium verifies task consent, completion after approval, persisted rejection with no task result, and MCP authentication failure with an empty catalogue.
+- **AC-005 — Review of outgoing changes.** `make review` reports the base, candidate, outgoing commits, net file changes and reasons for sensitive classification. The hook uses the base and candidate IDs supplied by Git. It checks diff whitespace and considers sensitive paths in the net diff and in every outgoing commit, including changes reverted within the push.
+- **AC-006 — Approval for sensitive changes.** A normal update runs the automatic checks without a review signature. A sensitive update must also carry a maintainer SSH signature over the base and candidate IDs for Weft's `main`. Missing, invalid or mismatched approval blocks the hook. The allowed signing keys and signatures live outside the checkout. Enforcement applies in the publisher environment where the hook, verification configuration and signing capability are under maintainer control.
 
 ## Open decisions
 
@@ -44,6 +46,7 @@ The local command uses the documented Go and web toolchains. The browser smoke u
 - 2026-11-11. Local checks confirmed that both repository-import failures were caused by the Alpine test image missing `git-http-backend`. Commit `f6dab53` supplied it through `git-daemon`. The maintainer approved updating the MCP browser oracle to require the documented HTTP 401 guidance and an empty tool catalogue. [Local evidence](./evidence.md#local-verification-on-2026-11-11).
 - 2026-11-11. The complete local browser suite passed after isolating the Activity scenarios from other journeys and refreshing the two Models references. [Follow-up evidence](./evidence.md#activity-and-models-follow-up-on-2026-11-11).
 - 2026-11-28. The maintainer chose direct pushes to `main`, a local check and hook, and an after-push workflow with browser smoke. The CI baseline follows the Go/Eino distribution.
+- 2026-11-28. The maintainer requested automatic outgoing review with manual approval for sensitive changes, tied to the reviewed SHA.
 
 ## Capability criteria
 

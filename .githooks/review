@@ -1,0 +1,109 @@
+#!/bin/sh
+set -eu
+export GIT_NO_REPLACE_OBJECTS=1
+
+fail() {
+  printf 'review: %s\n' "$*" >&2
+  exit 1
+}
+
+mode=${1:-report}
+case "$mode" in
+  report|require|approve) ;;
+  *) fail "unknown mode $mode" ;;
+esac
+prefix=$(git rev-parse --show-prefix)
+if [ -n "$prefix" ]; then
+  cd "$(git rev-parse --show-toplevel)"
+fi
+
+base_ref=${2:-refs/remotes/origin/main}
+head=$(git rev-parse --verify --end-of-options "${3:-HEAD}^{commit}") ||
+  fail 'candidate commit unavailable'
+zero=$(printf '%s' "$head" | tr '0-9a-f' '0')
+if [ "$base_ref" = "$zero" ]; then
+  base=$zero
+  old_tree=$(git hash-object -t tree /dev/null)
+  range=$head
+else
+  base=$(git rev-parse --verify --end-of-options "$base_ref^{commit}") ||
+    fail 'base commit unavailable. Fetch the target remote and retry'
+  old_tree=$base
+  range="$base..$head"
+fi
+
+if ! git diff --check --no-ext-diff --no-textconv "$old_tree" "$head" -- >/dev/null; then
+  fail "diff whitespace check failed for $base to $head"
+fi
+
+# Match deletions as well as additions, including both sides of renames.
+set -- .agents/ .github/ .githooks/ .dockerignore .gitmodules Makefile pnpmfile.cjs \
+  ':(glob)**/AGENTS.md' ':(glob)**/.gitattributes' ':(glob)**/.npmrc' ':(glob)**/.pnpmfile.cjs' \
+  ':(glob)**/go.mod' ':(glob)**/go.sum' ':(glob)**/package.json' \
+  ':(glob)**/pnpm-lock.yaml' ':(glob)**/Dockerfile*' ':(glob)**/migrations/**' \
+  ':(icase,glob)**/*authorization*' ':(icase,glob)**/*credential*' ':(icase,glob)**/*policy*' \
+  docker-compose.yml deploy/ scripts/ specs/production-readiness/prod-11/ \
+  server/internal/api/auth.go server/internal/api/server.go \
+  server/internal/hitl/ server/internal/review/ server/internal/installation/ \
+  server/internal/secrets/ server/internal/taskauth/ server/internal/taskrun/ \
+  server/internal/tools/ server/internal/scm/ server/internal/kubesandbox/ \
+  server/internal/environment/ server/internal/environmentpolicy/ \
+  server/internal/sandboxcapacity/ server/internal/workspace/ \
+  server/internal/egress/ server/cmd/weft-egress/ server/cmd/weft-sandbox-exec/
+
+net=$(git -c core.quotePath=true diff --name-status --no-renames "$old_tree" "$head" -- "$@")
+history=$(git -c core.quotePath=true log --format='%H' --full-history -m \
+  --name-status --no-renames "$range" -- "$@")
+
+printf 'Base: %s\nCandidate: %s\nOutgoing commits:\n' "$base" "$head"
+git log --format='%H' "$range" --
+printf 'Net file changes:\n'
+git -c core.quotePath=true diff --name-status --no-renames "$old_tree" "$head" --
+if [ -z "$net$history" ]; then
+  printf 'Manual approval: not required\n'
+  exit 0
+fi
+
+printf 'Manual approval: required\n'
+[ -z "$net" ] || printf 'Sensitive net changes:\n%s\n' "$net"
+[ -z "$history" ] || printf 'Sensitive outgoing history:\n%s\n' "$history"
+[ "$mode" != report ] || exit 0
+
+: "${HOME:?HOME is required for review configuration}"
+allowed="${XDG_CONFIG_HOME:-$HOME/.config}/weft/review_allowed_signers"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/weft/reviews"
+signature="$state/$base.$head.sig"
+
+payload() {
+  printf 'refs/heads/main\nbase %s\ncandidate %s\n' "$base" "$head"
+}
+
+verify() {
+  payload | ssh-keygen -Y verify -f "$allowed" -I weft-maintainer \
+    -n weft-main-review-v1 -s "$1"
+}
+
+case "$mode" in
+  require)
+    [ -f "$signature" ] ||
+      fail "approval missing. Review and approve with make review-approve BASE=$base CANDIDATE=$head"
+    [ -f "$allowed" ] || fail "allowed signers file unavailable at $allowed"
+    verify "$signature" || fail "approval invalid for $base to $head"
+    ;;
+  approve)
+    [ -f "$allowed" ] || fail "allowed signers file unavailable at $allowed"
+    [ -n "${WEFT_REVIEW_SIGNING_KEY:-}" ] || fail 'set WEFT_REVIEW_SIGNING_KEY to the signing key path'
+    printf 'Type the full candidate SHA to approve this range: ' >&2
+    IFS= read -r confirmation </dev/tty || fail 'approval requires an interactive maintainer'
+    [ "$confirmation" = "$head" ] || fail 'candidate SHA did not match'
+    umask 077
+    mkdir -p -- "$state"
+    pending=$(mktemp "$state/.review.XXXXXX")
+    trap 'rm -f -- "$pending"' EXIT
+    trap 'exit 1' HUP INT TERM
+    payload | ssh-keygen -Y sign -n weft-main-review-v1 -f "$WEFT_REVIEW_SIGNING_KEY" > "$pending"
+    verify "$pending" || fail 'signature is not from an authorized maintainer'
+    mv -f -- "$pending" "$signature"
+    printf 'Approval recorded for %s to %s\n' "$base" "$head"
+    ;;
+esac
