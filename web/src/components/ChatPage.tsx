@@ -572,7 +572,7 @@ function OperationReviewCard({sessionId, review, now, canConfirm, onDecide, onVi
   if ('taskRetry' in review) return <TaskRetryReviewCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   if ('publication' in review) return <CatalogPublicationCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   if ('adoption' in review) return <AgentAdoptionCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
-  if ('approval' in review) return <ApprovalDecisionCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
+  if ('approval' in review) return <ApprovalDecisionCard key={review.id} sessionId={sessionId} review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   const workflow = review.workflow;
   const name = review.workflow ? review.workflow.graph.metadata.name : review.definition.name;
   const kind = workflow ? 'workflow' : 'agent';
@@ -1014,10 +1014,20 @@ function AgentAdoptionCard({review, now, canConfirm, onDecide, onView}: {
   </section>;
 }
 
-function ApprovalDecisionCard({review, now, canConfirm, onDecide, onView}: {
+function ApprovalDecisionCard({sessionId, review, now, canConfirm, onDecide, onView}: {
+ sessionId:string;
   review:ChatApprovalReview; now:number; canConfirm:boolean; onDecide:(decision:'confirm'|'decline')=>void; onView:(anchor:string)=>void;
 }) {
   const {approval} = review;
+  const protectedDetail = ['tool','delegation','environment','task_environment'].includes(approval.kind);
+  const [detail,setDetail]=useState('');
+  const [detailError,setDetailError]=useState('');
+  const loadDetail=async()=>{
+    try {
+      const evidence=await api.chatApprovalDetail(sessionId,review.id);
+      setDetail(JSON.stringify(evidence.detail,null,2));setDetailError('');
+    } catch(error){setDetail('');setDetailError(errorMessage(error));}
+  };
   const action = approval.decision === 'approve' ? 'Approve' : 'Reject';
   const anchor = `chat-approval-${review.id}`;
   return <section className="chat-agent-review" aria-label={`${action} request ${approval.id}`}>
@@ -1033,8 +1043,12 @@ function ApprovalDecisionCard({review, now, canConfirm, onDecide, onView}: {
       {approval.comment && <><dt>Comment</dt><dd>{approval.comment}</dd></>}
     </dl>
     {review.state === 'awaiting_confirmation' && <>
-      <p>Record the decision for this exact request. Open Approvals for the full request details.</p>
-      <ReviewDecisionControls expiresAt={review.expiresAt} now={now} canConfirm={canConfirm} confirmLabel={`${action} request`} onDecide={onDecide}/>
+      {protectedDetail ? <>
+        <Btn disabled={!canConfirm} onClick={()=>void loadDetail()}>Inspect request details</Btn>
+        {detailError && <ErrorBox error={detailError}/>}
+        {detail && <pre tabIndex={0} aria-label="Protected request details">{detail}</pre>}
+      </> : <p>Record the decision for this exact request. Open Approvals for the full request details.</p>}
+      <ReviewDecisionControls expiresAt={review.expiresAt} now={now} canConfirm={canConfirm && (!protectedDetail || !!detail)} confirmLabel={`${action} request`} onDecide={onDecide}/>
     </>}
     {review.state === 'applying' && <p role="status">Decision submitted. Checking the recorded outcome…</p>}
     {review.state === 'conflict' && <p role="status">The approval expired or changed. Check its current state in Approvals.</p>}

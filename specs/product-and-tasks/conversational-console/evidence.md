@@ -430,3 +430,7 @@ The Chromium journey in `web/e2e/chat-session.spec.ts` exercised a configured wo
 ## 2026-11-28 — Selected shared generation cleanup (S54a)
 
 The Chromium journey in `web/e2e/chat-cleanup.spec.ts` reviewed two initially eligible generations and added a native workflow reference to one before confirming. Its receipt showed that generation in use and its sibling removed. Reopening Chat retained both receipts. An independent cleanup preview returned the surviving reference and the missing sibling. This used SQLite and the browser harness’s simulated Docker CLI. `TestCleanupReviewedMatchesGenerationUnderLease` exercises a replaced generation record and verifies that it survives the stale review.
+
+## 2026-11-28 — Protected approval evidence (S52)
+
+The HTTP/SQLite test `TestChatProtectedApprovalUsesNativeRoleAndPrivateEvidence` inspected and rejected pending tool, delegation, environment and task-environment requests. The native service recorded the reviewed operation ID. An operator could not prepare an environment decision, a viewer could not fetch the evidence and the stored conversation omitted the private detail. Unit tests checked role selection, unexpected answers and nested credential-shaped JSON. Approval of a prepared environment reuses the native eligibility checks. Chromium opened a tool request inside Chat, inspected its arguments, verified the request was still pending, rejected it and reopened the recorded decision. Application review previews remain a separate gap.

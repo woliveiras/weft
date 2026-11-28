@@ -2419,6 +2419,28 @@ paths:
         "200": {$ref: "#/components/responses/ChatSession"}
         "404": {description: Session absent or inaccessible}
         "409": {description: Title is ineligible for retry or the Chat model is unavailable}
+  /api/v1/chat/sessions/{chatId}/operations/{operationId}/approval-detail:
+    parameters:
+      - {$ref: "#/components/parameters/ChatSessionID"}
+      - {name: operationId, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [chat]
+      x-weft-role: operator
+      operationId: chatApprovalDetail
+      description: Inspect bounded native evidence for an owned pending review. Environment decisions require administrator access.
+      responses:
+        "200":
+          description: Current protected detail with browser caching disabled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail: {description: Native request detail, outside the persisted transcript.}
+        "403": {description: Operator access required}
+        "404": {description: Absent or inaccessible review}
+        "409": {description: Request changed or review expired}
   /api/v1/chat/sessions/{chatId}/operations/{operationId}/pr-diff:
     parameters:
       - {$ref: "#/components/parameters/ChatSessionID"}
@@ -3894,7 +3916,7 @@ components:
                 nodeId: {type: string}
                 executionId: {type: string}
                 replica: {type: integer}
-                kind: {type: string, enum: [message, turn, question]}
+                kind: {type: string, enum: [message, turn, question, tool, delegation, environment, task_environment]}
                 decision: {type: string, enum: [approve, reject]}
                 answer: {type: string}
                 comment: {type: string}

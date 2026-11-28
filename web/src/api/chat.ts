@@ -203,7 +203,7 @@ export interface ChatAgentAdoptionReview extends ChatReviewState {
 export interface ChatApprovalReview extends ChatReviewState {
   approval: {
     id:string; title:string; graphId:string; taskId?:string; nodeId?:string; executionId?:string; replica:number;
-    kind:'message'|'turn'|'question'; decision:'approve'|'reject'; answer?:string; comment?:string;
+    kind:'message'|'turn'|'question'|'tool'|'delegation'|'environment'|'task_environment'; decision:'approve'|'reject'; answer?:string; comment?:string;
   };
 }
 

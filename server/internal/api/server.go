@@ -264,6 +264,7 @@ func (s *Server) routes() {
 		{"PUT /api/v1/chat/sessions/{chatID}/title", R, s.renameChat},
 		{"POST /api/v1/chat/sessions/{chatID}/title/retry", R, s.retryChatTitle},
 		{"GET /api/v1/chat/sessions/{chatID}/operations/{operationID}/pr-diff", O, s.inspectChatPRDiff},
+		{"GET /api/v1/chat/sessions/{chatID}/operations/{operationID}/approval-detail", O, s.chatApprovalDetail},
 		{"POST /api/v1/chat/sessions/{chatID}/operations/{operationID}/channel-payload", O, s.chooseChatChannelPayload},
 		{"POST /api/v1/chat/sessions/{chatID}/operations/{operationID}/pr-comment-review", O, s.prepareChatPRComments},
 		{"POST /api/v1/chat/sessions/{chatID}/operations/{operationID}/pr-comment-receipts", O, s.reconcileChatPRComments},
@@ -1168,34 +1169,41 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if pending.Kind == domain.ApprovalTaskEnvironment {
-		if !identityFrom(r.Context()).Role.Allows(config.RoleAdmin) {
-			return fmt.Errorf("%w: environment approval requires admin", tools.ErrDenied)
-		}
-		if approve {
-			if err := s.taskRunner().ValidateEnvironmentApproval(r.Context(), pending); err != nil {
-				return badRequest("task environment approval no longer matches the saved task")
-			}
-		}
-	}
-	if pending.Kind == domain.ApprovalEnvironment {
-		if !identityFrom(r.Context()).Role.Allows(config.RoleAdmin) {
-			return fmt.Errorf("%w: environment approval requires admin", tools.ErrDenied)
-		}
-		if s.Proposals == nil {
-			return engine.ErrNotFound
-		}
-		if approve {
-			if err := s.Proposals.ValidateDecision(r.Context(), pending); err != nil {
-				return badRequest("%v", err)
-			}
-		}
+	if err := s.validateApprovalDecision(r.Context(), identityFrom(r.Context()), pending, approve); err != nil {
+		return err
 	}
 	a, err := s.Approvals.Decide(r.Context(), r.PathValue("aid"), approve, identityFrom(r.Context()).Name, body.Comment, body.Answer)
 	if err != nil {
 		return err
 	}
 	writeJSON(w, 200, a)
+	return nil
+}
+
+func (s *Server) validateApprovalDecision(ctx context.Context, actor Identity, pending *domain.Approval, approve bool) error {
+	if pending.Kind == domain.ApprovalTaskEnvironment {
+		if !actor.Role.Allows(config.RoleAdmin) {
+			return fmt.Errorf("%w: environment approval requires admin", tools.ErrDenied)
+		}
+		if approve {
+			if err := s.taskRunner().ValidateEnvironmentApproval(ctx, pending); err != nil {
+				return badRequest("task environment approval no longer matches the saved task")
+			}
+		}
+	}
+	if pending.Kind == domain.ApprovalEnvironment {
+		if !actor.Role.Allows(config.RoleAdmin) {
+			return fmt.Errorf("%w: environment approval requires admin", tools.ErrDenied)
+		}
+		if s.Proposals == nil {
+			return engine.ErrNotFound
+		}
+		if approve {
+			if err := s.Proposals.ValidateDecision(ctx, pending); err != nil {
+				return badRequest("%v", err)
+			}
+		}
+	}
 	return nil
 }
 

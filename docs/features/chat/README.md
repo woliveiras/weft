@@ -277,8 +277,7 @@ on that task, choose one by its displayed number, ID or title. Weft checks
 that your choice is still pending on the same task. For an agent question,
 include the answer you want Weft to send.
 Review the exact request, decision and any response text before confirming.
-Open Approvals for the full request and for environment, delegation or tool
-decisions. A recorded decision can unblock work. Follow the task or execution
+For a tool or delegation request, choose **Inspect request details** in the review to read its arguments or delegation scope. An administrator can also inspect and decide environment requests. Weft checks the current role, pending request and native environment eligibility again when confirming. Protected details are fetched on demand and stay outside the saved conversation and model context. If the details cannot be safely displayed, use Approvals. A recorded decision can unblock work. Follow the task or execution
 to see its outcome.
 
 ## Increase a current budget

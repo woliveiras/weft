@@ -151,6 +151,9 @@ type OperationReview struct {
 
 // DecisionRole is the minimum role required to view and decide this review.
 func (review *OperationReview) DecisionRole() config.Role {
+	if a := review.Approval; a != nil && (a.Kind == domain.ApprovalTaskEnvironment || a.Kind == domain.ApprovalEnvironment) {
+		return config.RoleAdmin
+	}
 	if review.WorkflowControl != nil || review.WorkflowScale != nil || review.ExecutionCancel != nil || review.WorkflowEnvironment != nil {
 		return config.RoleOperator
 	}

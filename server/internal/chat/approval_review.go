@@ -45,7 +45,7 @@ func NewApprovalDecisionReview(owner, session string, decision ApprovalDecision,
 		return nil, ErrInvalidPlan
 	}
 	switch decision.Kind {
-	case domain.ApprovalMessage, domain.ApprovalTurn:
+	case domain.ApprovalMessage, domain.ApprovalTurn, domain.ApprovalTool, domain.ApprovalDelegation, domain.ApprovalEnvironment, domain.ApprovalTaskEnvironment:
 		if decision.Answer != "" {
 			return nil, ErrInvalidPlan
 		}
@@ -62,3 +62,14 @@ func NewApprovalDecisionReview(owner, session string, decision ApprovalDecision,
 	}
 	return newReview(owner, session, now, r)
 }
+
+// ProtectedApprovalDetail is checked before offering a reviewed decision or
+// returning evidence to the browser. Raw detail is not part of the transcript.
+func ProtectedApprovalDetail(kind domain.ApprovalKind) bool {
+	switch kind {
+	case domain.ApprovalTool, domain.ApprovalDelegation, domain.ApprovalEnvironment, domain.ApprovalTaskEnvironment:
+		return true
+	}
+	return false
+}
+func SafeApprovalDetail(data []byte) bool { return validTaskPayload(string(data)) }

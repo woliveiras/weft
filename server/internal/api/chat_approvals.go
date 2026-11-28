@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/woliveiras/weft/server/internal/chat"
@@ -73,6 +74,17 @@ func (s *Server) reviewChatApproval(ctx context.Context, actor Identity, session
 		out.Text, out.Plan.Kind = "What reply should I send for this question? Include the approval ID.", chat.Clarify
 		return out
 	}
+	if chat.ProtectedApprovalDetail(native.Kind) {
+		if !chat.SafeApprovalDetail(native.Detail) {
+			out.Text = "The request detail cannot be safely reviewed in Chat."
+			out.Destination = "approvals"
+			return out
+		}
+		if err := s.validateApprovalDecision(ctx, actor, native, plan.Approval.Decision == "approve"); err != nil {
+			out.Text = "The current role or saved environment does not permit this decision."
+			return out
+		}
+	}
 	decision := chat.ApprovalDecision{
 		ID: native.ID, Title: native.Title, Kind: native.Kind, GraphID: native.GraphID, NodeID: native.NodeID,
 		Replica: native.Replica, ExecutionID: native.ExecutionID, TaskID: taskID, Fingerprint: installation.Digest(native),
@@ -116,6 +128,8 @@ func (s *Server) applyChatApproval(ctx context.Context, actor Identity, sessionI
 		if native.Status != domain.ApprovalPending || decision.Fingerprint != installation.Digest(native) ||
 			(native.ExpiresAt != nil && !time.Now().Before(*native.ExpiresAt)) {
 			err = hitl.ErrNotPending
+		} else if validation := s.validateApprovalDecision(ctx, actor, native, decision.Decision == "approve"); validation != nil {
+			err = hitl.ErrNotPending
 		} else {
 			resolved, err = s.Approvals.DecideReviewed(ctx, native, decision.Decision == "approve",
 				actor.Name, decision.Comment, decision.Answer, review.ID)
@@ -147,4 +161,39 @@ func (s *Server) reconcileChatApproval(ctx context.Context, owner string, sessio
 		return s.chatStore().FinishReview(ctx, owner, session.ID, review.ID, chat.ReviewUnknown, 0)
 	}
 	return session, nil
+}
+
+func (s *Server) chatApprovalDetail(w http.ResponseWriter, r *http.Request) error {
+	actor, err := s.chatOwner(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	session, err := s.chatStore().Get(ctx, actor.chatOwner, r.PathValue("chatID"))
+	if err != nil {
+		return chatError(err)
+	}
+	review := chatReviewByID(session, r.PathValue("operationID"))
+	if review == nil || review.Approval == nil || !actor.Role.Allows(review.DecisionRole()) {
+		return storage.ErrNotFound
+	}
+	a := review.Approval
+	if !chat.ProtectedApprovalDetail(a.Kind) || review.State != chat.ReviewAwaiting || !time.Now().Before(review.ExpiresAt) {
+		return storage.ErrConflict
+	}
+	native, err := s.Store.GetApproval(ctx, a.ID)
+	if err != nil {
+		return err
+	}
+	if native.Status != domain.ApprovalPending || installation.Digest(native) != a.Fingerprint || !chat.SafeApprovalDetail(native.Detail) {
+		return storage.ErrConflict
+	}
+	if err = s.validateApprovalDecision(ctx, actor, native, a.Decision == "approve"); err != nil {
+		return err
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, struct {
+		Detail json.RawMessage `json:"detail"`
+	}{native.Detail})
+	return nil
 }

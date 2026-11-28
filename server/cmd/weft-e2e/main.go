@@ -291,6 +291,9 @@ func run() error {
 	if err := seedCleanupGenerations(ctx, a); err != nil {
 		return err
 	}
+	if _, err := a.API.Approvals.Create(ctx, &domain.Approval{ID: "apr_reviewtool", GraphID: "reviewtool", Kind: domain.ApprovalTool, Title: "Read release notes", Detail: json.RawMessage(`{"tool":"filesystem.read","args":{"path":"fixture-review.md"}}`)}); err != nil {
+		return err
+	}
 	closeJiraFixture, err := installNativeJiraFixture(ctx, a)
 	if err != nil {
 		return err

@@ -39,3 +39,24 @@ func TestApprovalReviewBindsTheAnswerAndTheEarlierNativeExpiry(t *testing.T) {
 		t.Fatalf("two targets were accepted: %v", err)
 	}
 }
+
+func TestProtectedApprovalReviewRolesAndSensitiveInputs(t *testing.T) {
+	for _, kind := range []domain.ApprovalKind{domain.ApprovalTool, domain.ApprovalEnvironment, domain.ApprovalTaskEnvironment, domain.ApprovalDelegation} {
+		d := ApprovalDecision{ID: "approval", Kind: kind, Decision: "approve", Title: "Fixture", Fingerprint: "pinned"}
+		r, err := NewApprovalDecisionReview("owner", "session", d, nil, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		admin := kind == domain.ApprovalEnvironment || kind == domain.ApprovalTaskEnvironment
+		if (r.DecisionRole() == "admin") != admin {
+			t.Fatalf("incorrect role for %s", kind)
+		}
+		d.Answer = "irrelevant answer"
+		if _, err = NewApprovalDecisionReview("owner", "session", d, nil, time.Now()); err == nil {
+			t.Fatal("unexpected answer for", kind)
+		}
+	}
+	if SafeApprovalDetail([]byte(`{"nested":{"p\u0061ssword":"synthetic"}}`)) || !SafeApprovalDetail([]byte(`{"tool":"filesystem.read","args":{"path":"file"}}`)) {
+		t.Fatal("protected evidence filtering")
+	}
+}
