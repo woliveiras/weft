@@ -203,8 +203,10 @@ different one.
 ## Adopt a catalog version in a workflow
 
 Name the workflow, node and version to adopt. Review the old and new shared
-instructions before choosing **Adopt agent version**. The save changes the
-pin of the selected node and preserves its local instructions and parameters.
+instructions and the names under **Parameters removed by this version**.
+Choose **Adopt agent version** to discard the listed bindings and update the
+selected node. Its remaining parameter values and local instructions stay in
+place. Declining preserves the current pin and all values.
 Later turns in the reusable workflow pick up the saved version at rollout.
 A task that already started keeps the workflow copied at admission. Use the
 workflow editor to review versions that change runtime, grants or other

@@ -1000,8 +1000,13 @@ function AgentAdoptionCard({review, now, canConfirm, onDecide, onView}: {
     </dl>
     <h4>Current shared instructions</h4><p>{pinned.before || 'None'}</p>
     <h4>New shared instructions</h4><p>{pinned.after || 'None'}</p>
+    {!!pinned.removedParameters?.length && <>
+      <h4>Parameters removed by this version</h4>
+      <ul>{pinned.removedParameters.map(name => <li key={name}><code>{name}</code></li>)}</ul>
+      <p>Adopting this version discards any values saved for these parameters on this node.</p>
+    </>}
     {review.state === 'awaiting_confirmation' && <>
-      <p>This saves a workflow version with this node's new pin and preserves its local instructions and parameters. Subsequent turns use the saved workflow version.</p>
+      <p>The new workflow version preserves this node’s local instructions and values for parameters the agent still accepts.</p>
       <ReviewDecisionControls expiresAt={review.expiresAt} now={now} canConfirm={canConfirm} confirmLabel="Adopt agent version" onDecide={onDecide}/>
     </>}
     {review.state === 'applying' && <p role="status">Adoption requested. Checking the stored pin…</p>}

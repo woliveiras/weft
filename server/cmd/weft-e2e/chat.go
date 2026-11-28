@@ -133,6 +133,8 @@ func consoleFixtureResponse(request *llm.ChatRequest) (*llm.ChatResponse, error)
 		toolName, arguments = "retry_task", `{"task":"Failed documentation task fixture","title":"Retry documentation task"}`
 	case "Publish new shared instructions for Publishing reader to check revised notes.":
 		toolName, arguments = "publish_agent_version", `{"publishAgent":"publishing-reader","sharedInstructions":"Check the revised notes.","title":"Publish shared reader instructions"}`
+	case "Adopt the latest version for the reader node in chat-pinned-reader.":
+		toolName, arguments = "adopt_agent_version", `{"adoptWorkflow":"chat-pinned-reader","adoptNode":"reader","adoptVersion":"latest"}`
 	case "Adopt version two for the reader node in chat-pinned-reader.":
 		toolName, arguments = "adopt_agent_version", `{"adoptWorkflow":"chat-pinned-reader","adoptNode":"reader","adoptVersion":"2"}`
 	default:

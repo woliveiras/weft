@@ -196,7 +196,7 @@ export interface ChatCatalogPublicationReview extends ChatReviewState {
 export interface ChatAgentAdoptionReview extends ChatReviewState {
   adoption: {
     workflowId: string; nodeId: string; workflowVersion: number; agentId: string;
-    currentVersion: number; targetVersion: number; before: string; after: string;
+    currentVersion: number; targetVersion: number; before: string; after: string; removedParameters?: string[];
   };
 }
 

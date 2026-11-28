@@ -761,13 +761,13 @@ test('publishes and separately adopts a reviewed catalog version on one workflow
   const agentPath = `/api/v1/agents/${agentId}`;
   const created = await request.post('/api/v1/agents', {headers,data:{id:agentId,definition:{
     name:'Publishing reader',prompt:'Read the notes.',runtime:{kind:'native'},
-    model:{provider:'e2e',name:'fixture'},isolation:{mode:'process'},readOnly:true,
+    model:{provider:'e2e',name:'fixture'},isolation:{mode:'process'},readOnly:true,parameters:[{name:'source'},{name:'format'}],
   }}});
   expect(created.status()).toBe(201);
   const graphPath = '/api/v1/graphs/chat-pinned-reader';
   const graph = await request.post('/api/v1/graphs',{headers,data:{
     metadata:{id:'chat-pinned-reader'},
-    spec:{nodes:[{id:'reader',agent:{id:agentId,version:1},localInstructions:'Observe the local constraint.'}]},
+    spec:{nodes:[{id:'reader',agent:{id:agentId,version:1,parameters:{source:'private reading list',format:'outline'}},localInstructions:'Observe the local constraint.'}]},
   }});
   expect(graph.status()).toBe(201);
   await page.addInitScript(() => localStorage.setItem('weftToken', 'e2e-admin-token'));
@@ -803,6 +803,23 @@ test('publishes and separately adopts a reviewed catalog version on one workflow
   await expect(page).toHaveURL(/#\/g\/chat-pinned-reader\/canvas\?sel=node%3Areader/);
   await page.goBack();
   await expect(adoption).toBeVisible();
+
+  const next = {...catalog.versions[1].definition, parameters:[{name:'format'}]};
+  expect((await request.put(agentPath,{headers:{...headers,'If-Match':'2'},data:{definition:next}})).status()).toBe(200);
+  await send(page,'Adopt the latest version for the reader node in chat-pinned-reader.');
+  const removal = adoption.filter({hasText:'Version 2 → Version 3'});
+  await expect(removal.getByRole('listitem')).toHaveText('source');
+  await expect(removal).not.toContainText('private reading list');
+  await page.reload();
+  await expect(removal.getByRole('heading',{name:'Parameters removed by this version'})).toBeVisible();
+  const before = (await (await request.get(graphPath,{headers})).json()).graph.spec.nodes[0];
+  expect(before.agent.parameters).toEqual({source:'private reading list',format:'outline'});
+  await removal.getByRole('button',{name:'Adopt agent version',exact:true}).click();
+  await expect(removal.getByText('Workflow version 3 saved with catalog version 3.')).toBeVisible();
+  const after = (await (await request.get(graphPath,{headers})).json()).graph.spec.nodes[0];
+  expect(after.agent.parameters).toEqual({format:'outline'});
+  expect(after.localInstructions).toBe(before.localInstructions);
+
 });
 
 test('a delayed first response never reopens that chat over a second session', async ({page,request}) => {

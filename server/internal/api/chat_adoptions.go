@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/woliveiras/weft/server/internal/agentcatalog"
@@ -53,7 +54,8 @@ func (s *Server) reviewChatAdoption(ctx context.Context, actor Identity, session
 		out.Text = "This node already uses that catalog version."
 		return out
 	}
-	if !sameCatalogSettings(current.Definition, target.Definition) {
+	removed, compatible := adoptionParameterRemovals(current.Definition, target.Definition)
+	if !compatible {
 		out.Text, out.Destination = "These versions also differ in runtime, grants or other shared settings. Review their full effect in Workflows.", "workflows"
 		return out
 	}
@@ -61,13 +63,13 @@ func (s *Server) reviewChatAdoption(ctx context.Context, actor Identity, session
 		WorkflowID: source.Metadata.ID, NodeID: node.ID, WorkflowVersion: source.Metadata.Version,
 		WorkflowCreated: source.Metadata.CreatedAt, WorkflowDigest: installation.Digest(source),
 		AgentID: node.Agent.ID, CurrentVersion: current.Version, TargetVersion: target.Version,
-		AgentDigest: installation.Digest(target.Definition), Before: current.Definition.Prompt, After: target.Definition.Prompt,
+		RemovedParameters: removed, AgentDigest: installation.Digest(target.Definition), Before: current.Definition.Prompt, After: target.Definition.Prompt,
 	}, time.Now())
 	if err != nil {
 		out.Text, out.Destination = "The full instructions cannot be safely reviewed here. Compare the catalog versions in Workflows.", "workflows"
 		return out
 	}
-	node.Agent.Version = target.Version
+	applyCatalogPin(node.Agent, target.Version, removed)
 	if err := s.Engine.ResolveAgentBindings(ctx, source); err != nil || !s.Engine.Validate(source).Valid {
 		out.Text, out.Destination = "The new catalog version needs additional workflow configuration. Inspect the binding in Workflows.", "workflows"
 		return out
@@ -83,9 +85,39 @@ func catalogVersion(agent agentcatalog.Agent, version int) (agentcatalog.Version
 	return agent.Versions[version-1], true
 }
 
-func sameCatalogSettings(a, b domain.AgentDefinition) bool {
-	a.Prompt, b.Prompt = "", ""
-	return reflect.DeepEqual(a, b)
+// Only instruction changes and explicit removals fit this review card.
+func adoptionParameterRemovals(current, target domain.AgentDefinition) ([]string, bool) {
+	current.Prompt, target.Prompt = "", ""
+	oldParams, newParams := current.Parameters, target.Parameters
+	current.Parameters, target.Parameters = nil, nil
+	if !reflect.DeepEqual(current, target) {
+		return nil, false
+	}
+	declared := make(map[string]bool, len(newParams))
+	for _, p := range newParams {
+		declared[p.Name] = true
+	}
+	var removed []string
+	var retained []domain.AgentParameter
+	for _, p := range oldParams {
+		if declared[p.Name] {
+			retained = append(retained, p)
+		} else {
+			removed = append(removed, p.Name)
+		}
+	}
+	if !slices.Equal(retained, newParams) {
+		return nil, false
+	}
+	slices.Sort(removed)
+	return removed, true
+}
+
+func applyCatalogPin(binding *domain.AgentBinding, version int, removed []string) {
+	for _, name := range removed {
+		delete(binding.Parameters, name)
+	}
+	binding.Version = version
 }
 
 func (s *Server) applyChatAdoption(ctx context.Context, actor Identity, sessionID string, review *chat.OperationReview) (*chat.Session, error) {
@@ -117,11 +149,12 @@ func (s *Server) applyChatAdoption(ctx context.Context, actor Identity, sessionI
 	}
 	newVersion, ok := catalogVersion(a, p.TargetVersion)
 	oldVersion, available := catalogVersion(a, p.CurrentVersion)
+	removed, compatible := adoptionParameterRemovals(oldVersion.Definition, newVersion.Definition)
 	if !ok || !available || installation.Digest(newVersion.Definition) != p.AgentDigest ||
-		!sameCatalogSettings(oldVersion.Definition, newVersion.Definition) {
+		!compatible || !slices.Equal(removed, p.RemovedParameters) {
 		return finish(chat.ReviewConflict, 0)
 	}
-	node.Agent.Version = p.TargetVersion
+	applyCatalogPin(node.Agent, p.TargetVersion, removed)
 	if err := s.validateEnvironmentOrigin(ctx, workflow); err != nil {
 		return finish(chat.ReviewConflict, 0)
 	}

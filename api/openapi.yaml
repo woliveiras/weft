@@ -3899,6 +3899,10 @@ components:
                 agentDigest: {type: string, pattern: '^[0-9a-f]{64}$'}
                 before: {type: string}
                 after: {type: string}
+                removedParameters:
+                  type: array
+                  uniqueItems: true
+                  items: {type: string}
     ChatApprovalReview:
       allOf:
         - {$ref: "#/components/schemas/ChatReviewState"}

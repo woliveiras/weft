@@ -434,3 +434,7 @@ The Chromium journey in `web/e2e/chat-cleanup.spec.ts` reviewed two initially el
 ## 2026-11-28 — Protected approval evidence (S52)
 
 The HTTP/SQLite test `TestChatProtectedApprovalUsesNativeRoleAndPrivateEvidence` inspected and rejected pending tool, delegation, environment and task-environment requests. The native service recorded the reviewed operation ID. An operator could not prepare an environment decision, a viewer could not fetch the evidence and the stored conversation omitted the private detail. Unit tests checked role selection, unexpected answers and nested credential-shaped JSON. Approval of a prepared environment reuses the native eligibility checks. Chromium opened a tool request inside Chat, inspected its arguments, verified the request was still pending, rejected it and reopened the recorded decision. Application review previews remain a separate gap.
+
+### S50a — Reviewed catalog parameter removals
+
+The authenticated adoption test declines one review, confirms another twice and submits a stale proposal. SQLite retains the sibling's pin, the selected node's remaining override and its local instructions. Unit tests bind the sorted removal list to the review digest and reject unrelated definition changes. In Chromium, the operator reopened the review before confirming. The card displayed the obsolete parameter name without its value, and an independent graph read verified the saved result. [Adoption API test](../../../server/internal/api/chat_adoptions_test.go) · [Browser journey](../../../web/e2e/chat-session.spec.ts)

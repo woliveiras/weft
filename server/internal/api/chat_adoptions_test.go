@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +42,7 @@ func TestChatAdoptionPinsOneNodeAndPreservesWorkflowOverrides(t *testing.T) {
 		definition := domain.AgentDefinition{
 			Name: "Catalog reader", Prompt: prompt, ReadOnly: readOnly,
 			Model: domain.ModelRef{Provider: "chat-fixture", Name: "fixture"}, Runtime: domain.RuntimeRef{Kind: "native"},
-			Parameters: []domain.AgentParameter{{Name: "source", Default: "notes"}},
+			Parameters: []domain.AgentParameter{{Name: "source", Default: "notes"}, {Name: "format", Default: "text"}},
 		}
 		body, err := json.Marshal(map[string]any{"id": "catalog-reader", "definition": definition})
 		if err != nil {
@@ -57,7 +58,7 @@ func TestChatAdoptionPinsOneNodeAndPreservesWorkflowOverrides(t *testing.T) {
 		t.Fatalf("catalog version 2: %d", status)
 	}
 	const graph = `{"metadata":{"id":"editorial","name":"Editorial"},"spec":{"nodes":[
-		{"id":"reader","agent":{"id":"catalog-reader","version":1,"parameters":{"source":"review brief"}},"localInstructions":"Keep the workflow restriction."},
+		{"id":"reader","agent":{"id":"catalog-reader","version":1,"parameters":{"source":"review brief","format":"outline"}},"localInstructions":"Keep the workflow restriction."},
 		{"id":"sibling","agent":{"id":"catalog-reader","version":1}}]}}`
 	if status := call(t, srv, "POST", "/api/v1/graphs", adminTok, "application/json", graph, nil); status != http.StatusCreated {
 		t.Fatalf("workflow create: %d", status)
@@ -118,5 +119,43 @@ func TestChatAdoptionPinsOneNodeAndPreservesWorkflowOverrides(t *testing.T) {
 	wrong := engine.GraphSaveReview{CreatedAt: saved.Metadata.CreatedAt.Add(time.Second), Operation: "stale-identity"}
 	if _, _, err := app.Engine.SaveReviewedGraph(t.Context(), saved, 2, "fixture", wrong); !errors.Is(err, engine.ErrConflict) {
 		t.Fatalf("another workflow identity could pass compare-and-set: %v", err)
+	}
+	body := strings.Replace(agentBody("Read current notes.", true), `{"name":"source","default":"notes"},`, "", 1)
+	if status := callIfMatch(t, srv, "PUT", agentPath, adminTok, body, 3, nil); status != http.StatusOK {
+		t.Fatalf("catalog version 4: %d", status)
+	}
+	losing := proposal(4, 4, adminTok)
+	removal := losing.Messages[1].Review
+	if removal == nil || removal.Adoption == nil || !slices.Equal(removal.Adoption.RemovedParameters, []string{"source"}) {
+		t.Fatalf("parameter loss missing from review: %+v", removal)
+	}
+	declinePath := fmt.Sprintf("/api/v1/chat/sessions/%s/operations/%s/decline", losing.ID, removal.ID)
+	var declined chat.Session
+	if status := call(t, srv, "POST", declinePath, adminTok, "application/json", fmt.Sprintf(`{"digest":%q}`, removal.Digest), &declined); status != http.StatusOK || declined.Messages[1].Review.State != chat.ReviewDeclined {
+		t.Fatalf("decline HTTP %d: %+v", status, declined)
+	}
+	before, err := app.Store.GetGraph(t.Context(), "editorial", 0)
+	if err != nil || before.Metadata.Version != 2 || before.Node("reader").Agent.Parameters["source"] != "review brief" {
+		t.Fatalf("declining lost local settings: %+v %v", before, err)
+	}
+	stale := proposal(5, 4, adminTok)
+	accepted := proposal(6, 4, adminTok)
+	for range 2 {
+		if result := confirm(accepted); result.State != chat.ReviewCreated || result.ResultVersion != 3 {
+			t.Fatalf("loss review did not settle once: %+v", result)
+		}
+	}
+	if result := confirm(stale); result.State != chat.ReviewConflict {
+		t.Fatalf("stale deletion accepted: %+v", result)
+	}
+	after, err := app.Store.GetGraph(t.Context(), "editorial", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, sibling := after.Node("reader"), after.Node("sibling")
+	if after.Metadata.Version != 3 || reader.Agent.Version != 4 || len(reader.Agent.Parameters) != 1 ||
+		reader.Agent.Parameters["format"] != "outline" || reader.LocalInstructions != before.Node("reader").LocalInstructions ||
+		sibling.Agent.Version != 1 || sibling.Agent.Parameters["source"] != "notes" {
+		t.Fatalf("unexpected bindings after adoption: %+v %+v", reader, sibling)
 	}
 }

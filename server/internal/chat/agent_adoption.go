@@ -25,17 +25,18 @@ func (d AgentAdoptionDraft) valid() bool {
 }
 
 type AgentAdoption struct {
-	WorkflowID      string    `json:"workflowId"`
-	NodeID          string    `json:"nodeId"`
-	WorkflowVersion int       `json:"workflowVersion"`
-	WorkflowCreated time.Time `json:"workflowCreated"`
-	WorkflowDigest  string    `json:"workflowDigest"`
-	AgentID         string    `json:"agentId"`
-	CurrentVersion  int       `json:"currentVersion"`
-	TargetVersion   int       `json:"targetVersion"`
-	AgentDigest     string    `json:"agentDigest"`
-	Before          string    `json:"before"`
-	After           string    `json:"after"`
+	WorkflowID        string    `json:"workflowId"`
+	NodeID            string    `json:"nodeId"`
+	WorkflowVersion   int       `json:"workflowVersion"`
+	WorkflowCreated   time.Time `json:"workflowCreated"`
+	WorkflowDigest    string    `json:"workflowDigest"`
+	AgentID           string    `json:"agentId"`
+	CurrentVersion    int       `json:"currentVersion"`
+	TargetVersion     int       `json:"targetVersion"`
+	AgentDigest       string    `json:"agentDigest"`
+	Before            string    `json:"before"`
+	After             string    `json:"after"`
+	RemovedParameters []string  `json:"removedParameters,omitempty"`
 }
 
 func NewAgentAdoptionReview(owner, session string, adoption AgentAdoption, now time.Time) (*OperationReview, error) {
@@ -44,6 +45,11 @@ func NewAgentAdoptionReview(owner, session string, adoption AgentAdoption, now t
 		adoption.CurrentVersion < 1 || adoption.TargetVersion < 1 || adoption.CurrentVersion == adoption.TargetVersion ||
 		adoption.AgentDigest == "" || !safeText(adoption.Before, 3000) || !safeText(adoption.After, 3000) {
 		return nil, ErrInvalidPlan
+	}
+	for index, name := range adoption.RemovedParameters {
+		if !shortLabel(name) || (index > 0 && adoption.RemovedParameters[index-1] >= name) {
+			return nil, ErrInvalidPlan
+		}
 	}
 	return newReview(owner, session, now, OperationReview{Adoption: &adoption})
 }

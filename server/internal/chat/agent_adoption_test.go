@@ -27,6 +27,21 @@ func TestCatalogAdoptionRequiresExactVersionAndNode(t *testing.T) {
 	if err := review.ValidateConfirmation("owner", "session", review.Digest, now); !errors.Is(err, ErrReviewMismatch) {
 		t.Fatalf("moved node accepted: %v", err)
 	}
+	a.RemovedParameters = []string{"source"}
+	review, err = NewAgentAdoptionReview("owner", "session", a, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	review.Adoption.RemovedParameters = nil
+	if err := review.ValidateConfirmation("owner", "session", review.Digest, now); !errors.Is(err, ErrReviewMismatch) {
+		t.Fatalf("changed removal list accepted: %v", err)
+	}
+	for _, names := range [][]string{{""}, {"source", "source"}, {"z", "a"}, {"bad\nname"}} {
+		a.RemovedParameters = names
+		if _, err := NewAgentAdoptionReview("owner", "session", a, now); !errors.Is(err, ErrInvalidPlan) {
+			t.Errorf("accepted removal names %q: %v", names, err)
+		}
+	}
 	for _, invalid := range []string{
 		`{"kind":"workflow.adopt_agent","adoptWorkflow":"Editorial","adoptNode":"reader"}`,
 		`{"kind":"workflow.adopt_agent","adoptWorkflow":"Editorial","adoptVersion":"latest"}`,
