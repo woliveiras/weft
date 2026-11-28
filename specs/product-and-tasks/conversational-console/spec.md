@@ -232,8 +232,12 @@ a linked result. A reviewed inline instruction edit saves a local workflow revis
 its existing CAS and apply/rollout behavior. An in-flight turn and an admitted
 task keep their already recorded snapshots where their existing contracts require
 it. Publishing a catalog version creates an immutable reusable version. A
-workflow adopts it only after explicit diff review, retention of local settings,
-validation and a successful revisioned save. Neither a queued message nor
+workflow adopts it only after explicit diff review, validation and a successful
+revisioned save. When the target version removes parameter declarations, the
+same adoption review names each removed parameter before confirmation. Applying
+the review discards only those bindings on the selected node. Its remaining
+parameter values, local instructions and sibling nodes are preserved. A changed
+workflow revision requires a fresh review. Neither a queued message nor
 publication is evidence of application to any run.
 
 ### Control plane and trust boundaries
