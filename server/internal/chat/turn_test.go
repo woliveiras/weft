@@ -311,3 +311,31 @@ func checkTurnRunners(t *testing.T, exercise func(*testing.T, TurnRunner)) {
 		exercise(t, run)
 	})
 }
+
+func TestMixedReadRetainsAdminVisibility(t *testing.T) {
+	checkTurnRunners(t, func(t *testing.T, run TurnRunner) {
+		catalog := []ReadTool{
+			{Schema: TaskQuerySchema(), Read: func(context.Context, json.RawMessage) (ToolObservation, error) {
+				return ToolObservation{Data: json.RawMessage(`{}`), Destination: "tasks"}, nil
+			}},
+			{Schema: GenerationQuerySchema(), Read: func(context.Context, json.RawMessage) (ToolObservation, error) {
+				return ToolObservation{Data: json.RawMessage(`{}`), AdminRead: true}, nil
+			}},
+		}
+		result, err := run(t.Context(), []llm.ChatMessage{{Role: llm.RoleUser, Content: "Compare the inventories."}}, catalog, func(_ context.Context, r *llm.ChatRequest) (*llm.ChatResponse, error) {
+			if r.Messages[len(r.Messages)-1].Role == llm.RoleTool {
+				return answer("Private inventory."), nil
+			}
+			resp := taskCall("one", `{"mode":"count"}`)
+			resp.Message.ToolCalls = append(resp.Message.ToolCalls, llm.ToolCall{ID: "two", Name: ListSharedGenerations, Arguments: json.RawMessage(`{}`)})
+			return resp, nil
+		})
+		if err != nil || !result.AdminRead || !result.Grounded || result.Destination != "tasks" {
+			t.Fatalf("mixed read visibility: %+v %v", result, err)
+		}
+		msg := Message{Role: "assistant", State: "grounded", AdminRead: result.AdminRead, Destination: result.Destination, Text: result.Text}
+		if got := conversationReply(msg); got != "" {
+			t.Fatalf("private content replayed as public: %q", got)
+		}
+	})
+}

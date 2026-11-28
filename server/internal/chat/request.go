@@ -118,6 +118,9 @@ func (s *Session) Context(requestID string) []llm.ChatMessage {
 // Give the model the visible answer when the operator refers to its format.
 // Domain reviews and tool payloads continue to contribute safe references only.
 func conversationReply(message Message) string {
+	if message.AdminRead {
+		return ""
+	}
 	ref := observedReference(message)
 	if message.Role != "assistant" || message.Review != nil ||
 		message.Task != nil || message.Execution != nil || message.Selection != nil || message.Discovery != nil {
@@ -146,6 +149,7 @@ func conversationReply(message Message) string {
 }
 
 type Interpretation struct {
+	AdminRead   bool
 	Grounded    bool
 	Discovery   *Discovery
 	Selection   *Selection
@@ -186,6 +190,7 @@ func (s Sessions) FinishInterpretation(ctx context.Context, owner, id, requestID
 				}
 			}
 			reply := Message{ID: "reply-" + requestID, Role: "assistant", Text: outcome.Text, Task: outcome.Task, Review: outcome.Review, State: state, Created: now}
+			reply.AdminRead = outcome.AdminRead
 			reply.Destination = outcome.Destination
 			reply.Execution = outcome.Execution
 			reply.Inventory = outcome.Inventory

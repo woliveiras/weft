@@ -2,10 +2,13 @@ package api_test
 
 import (
 	"encoding/json"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/woliveiras/weft/server/internal/api"
 	"github.com/woliveiras/weft/server/internal/chat"
+	"github.com/woliveiras/weft/server/internal/config"
 	"github.com/woliveiras/weft/server/internal/llm"
 )
 
@@ -26,6 +29,18 @@ func TestChatSharedGenerationInventoryUsesAdminDryRun(t *testing.T) {
 	msg := ask(adminTok)
 	if msg.Destination != "resources" || msg.Review != nil || json.Unmarshal([]byte(msg.Text), &p) != nil || p.Items == nil || p.Total != 0 {
 		t.Fatalf("admin dry run: %+v", msg)
+	}
+	deps := e.app.API.Deps
+	auth, err := api.NewAuthenticator(config.Auth{Tokens: []config.Token{{Name: "admin", Token: operatorTok, Role: config.RoleOperator}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps.Auth = auth
+	lower := httptest.NewServer(api.New(deps).Handler())
+	defer lower.Close()
+	var reopened chat.Session
+	if status := call(t, lower, "GET", "/api/v1/chat/sessions/"+strings.TrimPrefix(msg.ID, "reply-"), operatorTok, "", "", &reopened); status != 200 || len(reopened.Messages) != 2 || !strings.Contains(reopened.Messages[1].Text, "Administrator access") || reopened.Messages[1].Destination != "" {
+		t.Fatalf("restricted saved read: %d %+v", status, reopened)
 	}
 	for _, role := range []string{operatorTok, viewerTok} {
 		denied := ask(role)

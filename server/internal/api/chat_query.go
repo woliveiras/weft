@@ -131,5 +131,5 @@ func (s *Server) querySharedGenerations(ctx context.Context, actor Identity, arg
 		return chat.ToolObservation{}, err
 	}
 	data, err := json.Marshal(page)
-	return chat.ToolObservation{Data: data, Destination: "resources", Title: "Shared environment generations"}, err
+	return chat.ToolObservation{AdminRead: true, Data: data, Destination: "resources", Title: "Shared environment generations"}, err
 }

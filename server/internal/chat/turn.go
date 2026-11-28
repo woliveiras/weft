@@ -20,6 +20,7 @@ type ReadTool struct {
 }
 
 type ToolObservation struct {
+	AdminRead   bool
 	Data        json.RawMessage
 	Inventory   *Inventory
 	Destination string
@@ -170,6 +171,7 @@ func readBatch(ctx context.Context, t *chatTurn) (*chatTurn, error) {
 		if err != nil {
 			return nil, err
 		}
+		t.result.AdminRead = t.result.AdminRead || observed.AdminRead
 		t.observations++
 		if t.observations == 1 {
 			t.result.Plan.Title = observed.Title

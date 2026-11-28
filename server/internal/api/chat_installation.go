@@ -187,6 +187,7 @@ func writeChatSession(w http.ResponseWriter, actor Identity, session *chat.Sessi
 	projected := *chatSessionForRole(actor, session)
 	projected.Messages = slices.Clone(projected.Messages)
 	for i := range projected.Messages {
+		projected.Messages[i].AdminRead = false
 		projected.Messages[i].Discovery = nil
 		projected.Messages[i].Selection = nil
 	}
@@ -200,6 +201,11 @@ func chatSessionForRole(actor Identity, session *chat.Session) *chat.Session {
 		session = &projection
 		for i := range session.Messages {
 			message := &session.Messages[i]
+			if message.AdminRead || (message.State == "grounded" && message.Destination == "resources") {
+				message.Text = "Administrator access is required to view these resource results."
+				message.Destination, message.State = "", ""
+				message.Inventory = nil
+			}
 			if d := message.Discovery; d != nil && !actor.Role.Allows(d.Plan.DiscoveryRole()) {
 				message.Discovery, message.Selection = nil, nil
 				message.Text = "Your current role cannot view these choices."
