@@ -134,6 +134,8 @@ and applicable check results for each repository, plus the combined results.
 A recorded approval covers that exact combination. Changing any member
 invalidates the outstanding candidate approval before further delivery.
 
+An admitted task in Automatic mode preauthorizes delivery of the exact combined state after required checks pass. The result agent can push and open one PR per changed, bound repository without requesting human review of that state. Existing explicit reviews, mandatory tool approvals and explicitly required SCM connection approvals still apply. Each receipt identifies the candidate and the authority used. A changed member invalidates prior candidate evidence for the new combination.
+
 For PR delivery, the reviewed candidate identifies every changed repository
 and its destination. After required checks and existing delivery gates pass,
 the SCM gateway pushes the reviewed head and opens or reuses one PR per
