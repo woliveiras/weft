@@ -245,7 +245,12 @@ first reviews the current and proposed tool grants and publishes a new catalog
 version. A second review identifies the workflow revision, node, old and new
 catalog versions and their grants. Only confirming that review changes the
 selected node. Other nodes keep their pins. Both confirmations check their
-respective revisions and return independent receipts.
+respective revisions and return independent receipts. The administrator may
+identify the catalog agent through a workflow and node. Publication always
+starts from the latest catalog version. When a node is behind, its adoption
+review compares the actual pin directly with the proposed version, including
+intervening changes. Declining leaves the pin intact. Protected values stay
+outside the transcript.
 
 ### Control plane and trust boundaries
 
