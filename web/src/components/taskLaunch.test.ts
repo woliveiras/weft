@@ -17,6 +17,20 @@ describe('task launch review identity',()=>{
    const value=fixture();change(value);expect(taskLaunchIdentity(value)).not.toBe(original);
   }
  });
+ it('compares the selected profile, reviewed scope and saved consent revision before an override',()=>{
+  const value=fixture();
+  value.authorization.record={scope:'previous',mode:'manual',taskId:'tsk_a',revision:1,actor:'admin',policyVersion:1};
+  const selected=taskLaunchIdentity(value,'automatic');
+  expect(selected).toBeTypeOf('string');
+  expect(taskLaunchIdentity(value,'assisted')).not.toBe(selected);
+  value.authorization.record.revision++;
+  expect(taskLaunchIdentity(value,'automatic')).not.toBe(selected);
+  value.authorization.record.revision--;
+  value.authorization.scope='changed';
+  expect(taskLaunchIdentity(value,'automatic')).not.toBe(selected);
+  value.authorization.record.taskId='another-task';
+  expect(taskLaunchIdentity(value,'automatic')).toBeUndefined();
+ });
  it('compares spending limits and holds while ignoring concurrent charges',()=>{
   const value=fixture(),original=taskLaunchIdentity(value);
   value.budget.budgets[0].remainingMicros--;value.budget.budgets[0].chargedMicros++;

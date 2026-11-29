@@ -77,6 +77,14 @@ revision automatically. It never calls the request interpreter. **Save draft**
 is the alternative when the operator wants to return later; saving does not
 start work. Unsaved edits retain the browser navigation guard.
 
+In **New task**, an administrator can choose **Manual**, **Assisted** or
+**Automatic** in **Task approval mode** alongside the workflow and repositories.
+The launch review on the same form shows the selected mode. **Run task**
+confirms that mode for the reviewed scope and starts the task when it is ready.
+If environment preparation is required, its existing confirmation also
+confirms the selected mode. **Use workflow default** keeps the workflow profile
+or **Ask for approval** when no profile is configured.
+
 Saved drafts load a read-only launch review automatically. Before execution,
 the screen shows workflow/version, input, repository/base, environment, grants,
 access mode and applicable budget. Run checks these facts again. If they still

@@ -43,6 +43,12 @@ Revision-fenced consent binds the actor, task, workflow version, policy,
 reviewed capabilities, and selected environment, repository and base commit
 when applicable.
 
+In New task, an administrator can select Manual, Assisted or Automatic before
+saving. The existing launch review shows the selected mode in the task form.
+The existing Run task action, or environment preparation confirmation when
+required, confirms the selection against the saved scope. Keeping the workflow
+default follows normal admission.
+
 ### AC-002 — Live reduction and stale consent
 
 An active task may reduce automatic authorization. Pending and future actions recheck the revision; expansion or stale consent is denied and decisions retain their identity.

@@ -1,4 +1,4 @@
-import {authorizationLabels} from '../api/tasks';
+import {authorizationLabels,profileLabels,type AuthorizationProfile} from '../api/tasks';
 import {RepositoryPicker,RepositoryRows,repositoryBindings} from './RepositoryPicker';
 import {taskInputIdentity,taskLaunchIdentity,type TaskLaunchReview} from './taskLaunch';
 import {TaskReadiness} from './TaskReadiness';
@@ -104,6 +104,7 @@ function TaskEditor({draft,graphs,canEdit,canStart,nativeProfile,noModel,admin,e
   const [launchReview,setLaunchReview] = useState<TaskLaunchReview>();
   const [advancedOpen,setAdvancedOpen]=useState(false);
   const [accessOpen,setAccessOpen]=useState(false);
+  const [initialProfile,setInitialProfile]=useState<AuthorizationProfile>();
   const launchLock=useRef(false);
   const editEpoch=useRef(0);
   const launchRef=useRef<HTMLElement>(null);
@@ -132,10 +133,10 @@ function TaskEditor({draft,graphs,canEdit,canStart,nativeProfile,noModel,admin,e
   const fieldErrors=saved?.submitted||saved?.resolution||reviewResult||submissionFeedback?taskConfigurationFieldErrors(input):{};
 
   useEffect(()=>{
-    if(!dirty)return;
+    if(!dirty&&!initialProfile)return;
     const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};
     window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
-  },[dirty]);
+  },[dirty,initialProfile]);
   const change = (next: Partial<TaskInput>, explicit: boolean | (keyof TaskInput)[] = true) => {
     editEpoch.current++;
     setLaunchReview(undefined);
@@ -203,7 +204,11 @@ function TaskEditor({draft,graphs,canEdit,canStart,nativeProfile,noModel,admin,e
   const editRequest=(request:string)=>change({request,...(!customTitle?{title:promptTitle(request)}:{})});
   const save=async()=>{
     setBusy(true);setSubmissionFeedback(undefined);setError(undefined);
-    try {const result=await api.saveTask(input,saved?.id,saved?.revision);setSaved(result);setDirty(false);setReview(undefined);setLaunchReview(undefined);if(!saved)location.hash=`#/tasks/${encodeURIComponent(result.id)}`;}
+    try {
+      const result=await api.saveTask(input,saved?.id,saved?.revision);
+      setSaved(result);setDirty(false);setReview(undefined);setLaunchReview(undefined);
+      if(!initialProfile&&!draft)location.hash=`#/tasks/${encodeURIComponent(result.id)}`;
+    }
     catch(e){setError(errorMessage(e));}finally{setBusy(false);}
   };
   const resolve=async()=>{
@@ -211,7 +216,7 @@ function TaskEditor({draft,graphs,canEdit,canStart,nativeProfile,noModel,admin,e
     try {
       const result=await api.resolveTaskPrompt(input,saved?.id,saved?.revision);
       setLaunchReview(undefined);editEpoch.current++;setSaved(result);setInput({repositories:result.repositories,source:result.source,title:result.title,request:result.request,outcome:result.outcome,graphId:result.graphId,graphVersion:result.graphVersion,nodeId:result.nodeId,resultNodeId:result.resultNodeId,scmConnection:result.scmConnection,channelId:result.channelId,messageType:result.messageType,payloadJson:result.payloadJson,projectId:result.projectId,baseCommit:result.baseCommit,executionMode:result.executionMode});setDirty(false);setReview(undefined);setConfirmed(false);
-      if(!saved)location.hash=`#/tasks/${encodeURIComponent(result.id)}`;
+      if(!initialProfile&&!draft)location.hash=`#/tasks/${encodeURIComponent(result.id)}`;
     }catch(e){setError(errorMessage(e));}finally{setBusy(false);}
   };
   const inspectLaunch=async(task:TaskDraft):Promise<TaskLaunchReview>=>{
@@ -241,6 +246,11 @@ function TaskEditor({draft,graphs,canEdit,canStart,nativeProfile,noModel,admin,e
     })();
     return()=>{disposed=true;};
   },[saved?.id,saved?.revision,dirty,reviewOnLoad]);
+  const saveLaunchProfile=async(taskId:string,authorization:TaskLaunchReview['authorization'])=>{
+    const record=authorization.record;
+    if(!initialProfile||record?.mode===initialProfile&&record.scope===authorization.scope)return;
+    await api.saveTaskAuthorization(taskId,initialProfile,authorization.scope,record?.revision??0);
+  };
   const submit=async()=>{
     if(launchLock.current)return;
     launchLock.current=true;setBusy(true);setSubmitting(true);setSubmissionFeedback(undefined);setError(undefined);
@@ -265,27 +275,46 @@ function TaskEditor({draft,graphs,canEdit,canStart,nativeProfile,noModel,admin,e
       const checked=await inspectLaunch(task);
       if(editEpoch.current!==launchEpoch){setDirty(true);throw new Error('Task settings changed during inspection. Your edits are retained; run again to review them.');}
       setLaunchReview(checked);
-      const displayedIdentity=displayed&&taskLaunchIdentity(displayed);
-      const sameScope=displayedIdentity&&displayed.review.canStart&&displayedIdentity===taskLaunchIdentity(checked);
+      const displayedIdentity=displayed&&taskLaunchIdentity(displayed,initialProfile);
+      const sameScope=displayedIdentity&&displayed.review.canStart&&displayedIdentity===taskLaunchIdentity(checked,initialProfile);
       if(sameScope&&checked.review.canStart&&canStart&&!modelBlocked){
         setSubmissionFeedback({message:'Starting the task with the displayed settings…',configure:false});
+        await saveLaunchProfile(task.id,checked.authorization);
+        if(editEpoch.current!==launchEpoch)throw new Error('Task settings changed. Review them again before running.');
         const started=await api.startTask(task.id,checked.review.task.revision);
+        setInitialProfile(undefined);
         setSaved(started);setReview(undefined);setLaunchReview(undefined);
-        if(!saved)location.hash=`#/tasks/${encodeURIComponent(started.id)}`;
+        if(!draft)location.hash=`#/tasks/${encodeURIComponent(started.id)}`;
         return;
       }
       setConfirmed(false);
       const message=checked.review.canPrepareEnvironment?'Review the environment build below. Preparing it does not start agents.':checked.review.canStart?'Task settings are ready below. Click Run task to start with these permissions and budget.':'Task has not started. Resolve the requirements below, then click Run task.';
       setSubmissionFeedback({message,configure:false});
       launchRef.current?.scrollIntoView?.({block:'nearest',behavior:'smooth'});
-      if(!saved)location.hash=`#/tasks/${encodeURIComponent(task.id)}`;
-    }catch(cause){setLaunchReview(undefined);setError(errorMessage(cause));}
+      if(!initialProfile&&!draft)location.hash=`#/tasks/${encodeURIComponent(task.id)}`;
+    }catch(cause){setLaunchReview(undefined);setSubmissionFeedback(undefined);setError(errorMessage(cause));}
     finally{launchLock.current=false;setBusy(false);setSubmitting(false);}
   };
   const prepareEnvironment=async()=>{
-    if(launchLock.current||!saved||!review||!confirmed||!review.canPrepareEnvironment)return;
+    if(launchLock.current||!saved||!review||!launchReview||!confirmed||!review.canPrepareEnvironment)return;
+    const launchEpoch=editEpoch.current;
     launchLock.current=true;setBusy(true);setPreparingEnvironment(true);setSubmissionFeedback(undefined);setError(undefined);
-    try{setSaved(await api.prepareTaskEnvironment(saved.id,review.task.revision));setReview(undefined);}
+    try{
+      if(initialProfile){
+        const displayed=launchReview.authorization;
+        const checked=await api.taskAuthorization(saved.id);
+        if(editEpoch.current!==launchEpoch||!checked.scope||checked.scope!==displayed.scope||checked.record?.revision!==displayed.record?.revision){
+          setConfirmed(false);
+          setLaunchReview(undefined);
+          throw new Error('Task settings changed. Use Run task to review them again before preparing the environment.');
+        }
+        await saveLaunchProfile(saved.id,checked);
+        if(editEpoch.current!==launchEpoch)throw new Error('Task settings changed. Review them again before preparing the environment.');
+      }
+      setSaved(await api.prepareTaskEnvironment(saved.id,review.task.revision));setReview(undefined);
+      if(initialProfile&&!draft)location.hash=`#/tasks/${encodeURIComponent(saved.id)}`;
+      setInitialProfile(undefined);
+    }
     catch(e){setError(errorMessage(e));try{setSaved(await api.task(saved.id));}catch(readError){setError(`${errorMessage(e)}; ${errorMessage(readError)}`);}}finally{launchLock.current=false;setBusy(false);setPreparingEnvironment(false);}
   };
   if(saved&&saved.status!=='draft')return <TaskTracking task={saved} canControl={canStart} canDecide={canEdit} canRetry={canEdit} nativeProfile={nativeProfile}/>;
@@ -342,6 +371,15 @@ function TaskEditor({draft,graphs,canEdit,canStart,nativeProfile,noModel,admin,e
           ids={selectedIds} projects={projects.data ?? []} loading={projects.loading} disabled={!canEdit || busy}
           onChange={selectRepositories}/>
           </div>
+          {canStart&&!draft&&<HelpField label="Task approval mode" help="Choose how often tools ask for approval during this task. Mandatory approvals still apply.">
+            <select value={initialProfile??''} onChange={event=>{
+              setInitialProfile(event.target.value as AuthorizationProfile || undefined);
+              setSubmissionFeedback(undefined);setConfirmed(false);
+            }}>
+              <option value="">Use workflow default{selected?.spec.task?.authorizationProfile ? ` (${profileLabels[selected.spec.task.authorizationProfile]})` : ' (Ask for approval)'}</option>
+              {Object.entries(profileLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+            </select>
+          </HelpField>}
           {input.projectId && <small className="muted">Base commit: <code>{input.baseCommit}</code></small>}
           {input.repositories && <><RepositoryRows repos={input.repositories} projects={projects.data ?? []}
             connections={repoConnections.data} onChange={repositories => change({repositories})}/><ErrorBox error={repoConnections.error}/></>}
@@ -409,17 +447,17 @@ function TaskEditor({draft,graphs,canEdit,canStart,nativeProfile,noModel,admin,e
       <section ref={launchRef} className="card task-editor-actions" aria-label="Launch details">
         {input.graphId&&<TaskBudgetPreview preview={launchReview&&review?{...budgets,data:launchReview.budget,error:undefined,loading:false}:budgets}/>}
         {launchReview&&review&&<section className="task-launch-review" aria-label="Launch review">
-          <h3>{review.canStart&&taskLaunchIdentity(launchReview)?'Ready to run':'Before this task can run'}</h3>
-          <p>Access: <strong>{authorizationLabels[launchReview.authorization.record?.mode??launchReview.authorization.workflowProfile??'ask']}</strong>{!launchReview.authorization.record&&(launchReview.authorization.workflowProfile?' — Inherited from workflow v'+launchReview.authorization.workflowVersion:' — Ask for approval (default)')}. Mandatory approvals and installation restrictions still apply.</p>
+          <h3>{review.canStart&&taskLaunchIdentity(launchReview,initialProfile)?'Ready to run':'Before this task can run'}</h3>
+          <p>Access: <strong>{authorizationLabels[initialProfile??launchReview.authorization.record?.mode??launchReview.authorization.workflowProfile??'ask']}</strong>{!initialProfile&&!launchReview.authorization.record&&(launchReview.authorization.workflowProfile?' — Inherited from workflow v'+launchReview.authorization.workflowVersion:' — Ask for approval (default)')}. Mandatory approvals and installation restrictions still apply.</p>
           <p>Workflow: <strong>{review.task.graphId} · Version {review.task.graphVersion}</strong>. {review.task.repositories?.length?'Repositories: '+review.task.repositories.map(r=>r.alias).join(', '):'Repository: '+(review.project?.name||review.task.projectId||selected?.spec.workspace?.repo||'Empty managed workspace')}{review.task.baseCommit&&<> · Commit <code>{review.task.baseCommit}</code></>}.</p>
           {review.task.repositories&&<RepositoryRows repos={review.task.repositories} projects={projects.data??[]}/>}
-          <p>Run task authorizes a separate execution with the request, repository and workflow version shown above. It does not grant additional tools.</p>
+          <p>{initialProfile?`Run task confirms ${profileLabels[initialProfile]} with the displayed permissions and starts the task when it is ready.`:'Run task authorizes a separate execution with the request, repository and workflow version shown above. It does not grant additional tools.'}</p>
           <ul className="task-launch-grants" aria-label="Effective agent permissions">{(review.agents??[]).map(agent=><li key={agent.id}><strong>{agent.id}</strong> · {agent.isolation||'process'} · {agent.model?.provider||'default provider'} / {agent.model?.name||'default model'}
             <ul>{(agent.grants??[]).map((grant,index)=><li key={index}><code>{grant.name}</code>{Object.entries(grant).filter(([key])=>key!=='name').map(([key,value])=><span key={key}> · {key}: {typeof value==='object'?JSON.stringify(value):String(value)}</span>)}</li>)}</ul>
           </li>)}</ul>
-          {launchReview.authorization.record&&(launchReview.authorization.record.scope!==launchReview.authorization.scope||launchReview.authorization.record.taskId!==review.task.id)&&<p role="alert">Saved authorization is stale. Open Access settings and confirm the current scope before running.</p>}
+          {!initialProfile&&launchReview.authorization.record&&(launchReview.authorization.record.scope!==launchReview.authorization.scope||launchReview.authorization.record.taskId!==review.task.id)&&<p role="alert">Saved authorization is stale. Open Access settings and confirm the current scope before running.</p>}
           {launchReview.budget.budgets.some(item=>item.reached||item.paused||item.invalid)&&<p role="alert">A spending limit prevents this task from starting. Review the budget limits before running.</p>}
-          <Btn small disabled={busy} onClick={()=>setAccessOpen(true)}>Change access mode</Btn>
+          {draft&&<Btn small disabled={busy} onClick={()=>setAccessOpen(true)}>Change access mode</Btn>}
         </section>}
       </section>
     </form>
@@ -431,7 +469,7 @@ function TaskEditor({draft,graphs,canEdit,canStart,nativeProfile,noModel,admin,e
           <details><summary>Build definition and network settings</summary><pre>{JSON.stringify(review.environmentDefinition,null,2)}</pre></details>
         </section>}
         {!canStart&&<p>An administrator must prepare this task environment.</p>}
-        <label className="check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>I reviewed the environment definition and authorize preparing it.</label>
+        <label className="check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>I reviewed the environment definition and authorize preparing it.{initialProfile&&` I confirm ${profileLabels[initialProfile]} with the displayed permissions.`}</label>
         <Btn tone="primary" disabled={!canStart||!confirmed||busy||modelBlocked||!launchReview} aria-busy={preparingEnvironment} onClick={()=>void prepareEnvironment()}>{preparingEnvironment?'Preparing environment…':'Prepare task environment'}</Btn>
         {preparingEnvironment&&<p role="status">Requesting environment preparation. Any required build approval will appear in Approvals. No agents are starting.</p>}
       </section>}
@@ -446,7 +484,7 @@ function TaskEditor({draft,graphs,canEdit,canStart,nativeProfile,noModel,admin,e
         {[...(review.validation.errors??[]),...(review.validation.warnings??[])].map((v,i)=><p key={`validation-${i}`}>{v.path}: {v.message}</p>)}
       </details>
     </article>}
-    {saved&&savedMissing.length===0&&<details className="card task-access-settings" open={accessOpen} onToggle={e=>setAccessOpen(e.currentTarget.open)}>
+    {draft&&saved&&savedMissing.length===0&&<details className="card task-access-settings" open={accessOpen} onToggle={e=>setAccessOpen(e.currentTarget.open)}>
       <summary>Access settings <span className="muted small">Ask by default; change authorization explicitly</span></summary>
         {accessOpen&&<TaskAuthorization key={`${saved.id}:${saved.revision}`} taskId={saved.id} canEdit={canStart&&!busy} configurationIssue={dirty?'Save your task changes before changing authorization.':undefined} onConfigure={canEdit?openSettings:undefined} onChanged={()=>{setReview(undefined);setLaunchReview(undefined);setConfirmed(false);}}/>}
     </details>}

@@ -1,4 +1,4 @@
-import type {TaskAuthorization,TaskInput,TaskReview} from '../api/tasks';
+import type {AuthorizationProfile,TaskAuthorization,TaskInput,TaskReview} from '../api/tasks';
 import type {BudgetView,Graph} from '../api/types';
 
 export interface TaskLaunchReview {
@@ -19,12 +19,13 @@ export function taskInputIdentity(input:TaskInput):string {
  });
 }
 /** Compare only acknowledged, visible facts; volatile inspection timestamps do not grant consent. */
-export function taskLaunchIdentity(value:TaskLaunchReview):string|undefined {
+export function taskLaunchIdentity(value:TaskLaunchReview,profile?:AuthorizationProfile):string|undefined {
  const {review,authorization,budget}=value;
- if(budget.budgets.some(item=>item.reached||item.paused||item.invalid)||!authorization.scope||!review.task.id||!review.task.revision||authorization.record&&(authorization.record.scope!==authorization.scope||authorization.record.taskId!==review.task.id))return undefined;
+ const record=authorization.record;
+ if(budget.budgets.some(item=>item.reached||item.paused||item.invalid)||!authorization.scope||!review.task.id||!review.task.revision||record&&(record.taskId!==review.task.id||!profile&&record.scope!==authorization.scope))return undefined;
  return JSON.stringify({
   task:review.task.id,revision:review.task.revision,input:taskInputIdentity(review.task),scope:authorization.scope,
-  mode:authorization.record?.mode??authorization.workflowProfile??'ask',recordScope:authorization.record?.scope,
+  mode:profile??record?.mode??authorization.workflowProfile??'ask',recordScope:record?.scope,recordRevision:record?.revision,
   workflow:review.currentGraphVersion,environment:review.environmentDefinition,
   project:review.project?.id,workspace:review.workspacePath,workflowWorkspace:value.workspace,agents:review.agents,
   grants:review.grants,model:review.model,isolation:review.isolation,
