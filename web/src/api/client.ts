@@ -358,6 +358,8 @@ export const api = {
     request<ChatSession>(`${V1}/chat/sessions/${enc(id)}/title`, {method:'PUT',body:{previousTitle,title}}),
   chatPRDiff: (id: string, operation: string) =>
     request<{head: string; base: string; diff: string}>(`${V1}/chat/sessions/${enc(id)}/operations/${enc(operation)}/pr-diff`),
+  chatAdoptionSettings: (id:string, operation:string) =>
+    request<{field:string;before:string;after:string}[]>(`${V1}/chat/sessions/${enc(id)}/operations/${enc(operation)}/adoption-settings`),
   chatApprovalDetail: (id: string, operation: string) =>
     request<{detail:unknown}>(`${V1}/chat/sessions/${enc(id)}/operations/${enc(operation)}/approval-detail`),
   chooseChannelPayload: (id: string, operation: string, digest: string, choice: string, replacement?: string) =>

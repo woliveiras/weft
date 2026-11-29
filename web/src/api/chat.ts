@@ -195,14 +195,16 @@ export interface ChatGrantReview {
   after: ToolGrant[];
 }
 
+export interface ChatCatalogSource {workflow:string; node:string; workflowVersion:number; pinnedVersion:number; workflowDigest:string}
+
 export interface ChatCatalogPublicationReview extends ChatReviewState {
-  publication: {id: string; name: string; previousVersion: number; revision: number; before: string; after: string; grants?: ChatGrantReview};
+  publication: {id: string; name: string; previousVersion: number; revision: number; before: string; after: string; grants?: ChatGrantReview; source?: ChatCatalogSource};
 }
 
 export interface ChatAgentAdoptionReview extends ChatReviewState {
   adoption: {
     workflowId: string; nodeId: string; workflowVersion: number; agentId: string;
-    currentVersion: number; targetVersion: number; before: string; after: string; removedParameters?: string[]; grants?: ChatGrantReview;
+    currentVersion: number; targetVersion: number; before: string; after: string; removedParameters?: string[]; grants?: ChatGrantReview; settings?: string[]; effectiveReadOnly?: boolean; inputs?: {name:string;value:string}[]; missing?:string[];
   };
 }
 

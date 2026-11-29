@@ -51,6 +51,7 @@ func discoverySlots(p *chat.Plan) []discoverySlot {
 	case chat.CreateWorkflow:
 		add("agents", &p.Workflow.Agent)
 	case chat.PublishAgent:
+		node(&p.Publication.Workflow, &p.Publication.Node)
 		add("agents", &p.Publication.Agent)
 	case chat.PrepareWorkflowEnvironment:
 		add("workflows", &p.EnvironmentWorkflow)

@@ -866,6 +866,40 @@ test('reviews a shared tool permission before publishing and again before adopti
   expect(sibling.tools).toEqual([original,{name:'git.read'}]);
 });
 
+test('publishes from the catalog head and can decline the cumulative adoption on the older node', async ({page,request})=>{
+  await selectFixtureModel(request);
+  const definition = {name:'Catalog diff fixture',description:'Old description',prompt:'First instructions',
+    model:{provider:'e2e',name:'fixture'},runtime:{kind:'native'},tools:[{name:'filesystem.read',paths:['old/**']}]};
+  const id='lagging-catalog';
+  expect((await request.post('/api/v1/agents',{headers,data:{id,definition}})).status()).toBe(201);
+  const graphPath='/api/v1/graphs/lagging-workflow';
+  expect((await request.post('/api/v1/graphs',{headers,data:{metadata:{id:'lagging-workflow'},spec:{
+    nodes:[{id:'reviewer',agent:{id,version:1}},{id:'peer',agent:{id,version:1}}]}}})).status()).toBe(201);
+  const head={...definition,description:'Revised review policy',prompt:'Revised instructions',readOnly:true,tools:[{name:'filesystem.read',paths:['new/**']}]};
+  expect((await request.put(`/api/v1/agents/${id}`,{headers:{...headers,'If-Match':'1'},data:{definition:head}})).status()).toBe(200);
+  await page.addInitScript(()=>localStorage.setItem('weftToken','e2e-admin-token'));
+  await page.goto('/');
+  await send(page,'Require approval for filesystem.read on reviewer in lagging-workflow.');
+  const pub=page.getByRole('region',{name:'Publish shared permissions for Catalog diff fixture'});
+  await expect(pub.getByText('lagging-workflow / reviewer · Workflow version 1')).toBeVisible();
+  await expect(pub.getByRole('region',{name:'Current tool permissions'})).toContainText('new/**');
+  await pub.getByRole('button',{name:'Publish agent version'}).click();
+  await expect(pub).toContainText('Catalog version 3 published.');
+  await send(page,'Review adoption of that version on that node.');
+  const review=page.getByRole('region',{name:'Adopt agent version for lagging-workflow / reviewer'});
+  await page.reload();
+  await expect(review).toContainText('Version 1 → Version 3');
+  await expect(review).toContainText('Revised instructions');
+  await expect(review.getByRole('region',{name:'Catalog setting changes'})).toContainText('Revised review policy');
+  await expect(review.getByRole('region',{name:'Current tool permissions'})).toContainText('old/**');
+  await expect(review.getByRole('region',{name:'Proposed tool permissions'})).toContainText('new/**');
+  await review.getByRole('button',{name:'Decline',exact:true}).click();
+  await expect(review).toContainText('Proposal declined.');
+  const current:GraphSummary=await(await request.get(graphPath,{headers})).json();
+  expect(current.graph.spec.nodes.map(n=>n.agent?.version)).toEqual([1,1]);
+  expect(current.graph.metadata.version).toBe(1);
+});
+
 test('a delayed first response never reopens that chat over a second session', async ({page,request}) => {
   await selectFixtureModel(request);
   await page.addInitScript(() => localStorage.setItem('weftToken', 'e2e-operator-token'));

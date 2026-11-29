@@ -48,6 +48,9 @@ func observedReference(message Message) string {
 			kind, id, version = "catalog agent", r.AgentID, r.ResultVersion
 		case r.Publication != nil:
 			kind, id, version = "catalog agent", r.Publication.ID, r.ResultVersion
+			if src := r.Publication.Source; src != nil && validReferenceID(id) && validReferenceID(src.Workflow) && validReferenceID(src.Node) && version > 0 {
+				return fmt.Sprintf("Weft published catalog agent %s at version %d. The requested workflow was %s, node %s. Adoption still requires a separate review.", id, version, src.Workflow, src.Node)
+			}
 		case r.Workflow != nil:
 			kind, id, version = "workflow", r.Workflow.Graph.Metadata.ID, r.ResultVersion
 		case r.TaskDraft != nil || r.TaskRetry != nil || r.TaskCorrection != nil:

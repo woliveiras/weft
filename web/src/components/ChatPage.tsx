@@ -571,7 +571,7 @@ function OperationReviewCard({sessionId, review, now, canConfirm, onDecide, onVi
   if ('taskCorrection' in review) return <CorrectionCard key={review.digest} onChannelChoice={onChannelChoice} review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   if ('taskRetry' in review) return <TaskRetryReviewCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   if ('publication' in review) return <CatalogPublicationCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
-  if ('adoption' in review) return <AgentAdoptionCard review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
+  if ('adoption' in review) return <AgentAdoptionCard key={review.id} sessionId={sessionId} review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   if ('approval' in review) return <ApprovalDecisionCard key={review.id} sessionId={sessionId} review={review} now={now} canConfirm={canConfirm} onDecide={onDecide} onView={onView}/>;
   const workflow = review.workflow;
   const name = review.workflow ? review.workflow.graph.metadata.name : review.definition.name;
@@ -989,6 +989,10 @@ function CatalogPublicationCard({review, now, canConfirm, onDecide, onView}: {
     <dl>
       <dt>Catalog agent</dt><dd>{publication.id}</dd>
       <dt>Current version</dt><dd>{publication.previousVersion}</dd>
+      {publication.source && <>
+        <dt>Requested for</dt><dd>{publication.source.workflow} / {publication.source.node} · Workflow version {publication.source.workflowVersion}</dd>
+        <dt>Version pinned on that node</dt><dd>{publication.source.pinnedVersion}</dd>
+      </>}
     </dl>
     {publication.grants ? <CatalogGrantComparison grants={publication.grants}/> : <>
     <h4>Current shared instructions</h4><p>{publication.before || 'None'}</p>
@@ -1006,10 +1010,13 @@ function CatalogPublicationCard({review, now, canConfirm, onDecide, onView}: {
   </section>;
 }
 
-function AgentAdoptionCard({review, now, canConfirm, onDecide, onView}: {
-  review:ChatAgentAdoptionReview; now:number; canConfirm:boolean; onDecide:(decision:'confirm'|'decline')=>void; onView:(anchor:string)=>void;
+function AgentAdoptionCard({sessionId, review, now, canConfirm, onDecide, onView}: {
+  sessionId:string; review:ChatAgentAdoptionReview; now:number; canConfirm:boolean; onDecide:(decision:'confirm'|'decline')=>void; onView:(anchor:string)=>void;
 }) {
   const {adoption:pinned} = review;
+  const hasSettings = !!pinned.settings?.length;
+  const details = useAsync(() => hasSettings ? api.chatAdoptionSettings(sessionId,review.id) : Promise.resolve([]), [sessionId,review.id,hasSettings], () => true);
+  const settingsReady = !hasSettings || (!!details.data && !details.error && !details.loading);
   const anchor = `chat-adoption-${review.id}`;
   return <section className="chat-agent-review" aria-label={`Adopt agent version for ${pinned.workflowId} / ${pinned.nodeId}`}>
     <h3>{pinned.agentId}</h3>
@@ -1019,6 +1026,18 @@ function AgentAdoptionCard({review, now, canConfirm, onDecide, onView}: {
     </dl>
     <h4>Current shared instructions</h4><p>{pinned.before || 'None'}</p>
     <h4>New shared instructions</h4><p>{pinned.after || 'None'}</p>
+    {hasSettings && <section aria-label="Catalog setting changes">
+      <h4>Changes from version {pinned.currentVersion} to version {pinned.targetVersion}</h4>
+      {details.loading && <p role="status">Loading reviewed settings…</p>}
+      {details.error && <><ErrorBox error={details.error}/><Btn onClick={()=>void details.reload()}>Retry settings</Btn></>}
+      {details.data?.map(change=><div key={change.field}>
+        <strong>{change.field}</strong>
+        <dl><dt>Current value</dt><dd><code>{change.before}</code></dd><dt>Proposed value</dt><dd><code>{change.after}</code></dd></dl>
+      </div>)}
+      {pinned.effectiveReadOnly!==undefined && <p>Workspace after adoption · {pinned.effectiveReadOnly ? 'Read-only' : 'Writes subject to tool grants'}</p>}
+    </section>}
+    {!!pinned.inputs?.length && <><h4>Required values supplied for this node</h4><dl>{pinned.inputs.map(input=><div key={input.name}><dt>{input.name}</dt><dd>{input.value}</dd></div>)}</dl></>}
+    {!!pinned.missing?.length && <p role="status">Required values missing · {pinned.missing.join(', ')}. Supply them in a new adoption request.</p>}
     {pinned.grants && <CatalogGrantComparison grants={pinned.grants}/>}
     {!!pinned.removedParameters?.length && <>
       <h4>Parameters removed by this version</h4>
@@ -1027,7 +1046,7 @@ function AgentAdoptionCard({review, now, canConfirm, onDecide, onView}: {
     </>}
     {review.state === 'awaiting_confirmation' && <>
       <p>The new workflow version preserves this node’s local instructions and values for parameters the agent still accepts.</p>
-      <ReviewDecisionControls expiresAt={review.expiresAt} now={now} canConfirm={canConfirm} confirmLabel="Adopt agent version" onDecide={onDecide}/>
+      <ReviewDecisionControls expiresAt={review.expiresAt} now={now} canConfirm={canConfirm} confirmDisabled={!settingsReady || !!pinned.missing?.length} confirmLabel="Adopt agent version" onDecide={onDecide}/>
     </>}
     {review.state === 'applying' && <p role="status">Adoption requested. Checking the stored pin…</p>}
     {review.state === 'conflict' && <p role="status">The workflow or catalog binding changed. Inspect the node before requesting another review.</p>}
@@ -1151,17 +1170,17 @@ function TaskAuthorizationCard({review, now, canConfirm, onDecide, onView}: {
   </section>;
 }
 
-function ReviewDecisionControls({expiresAt, now, canConfirm, confirmLabel, onDecide}: {
-  expiresAt:string; now:number; canConfirm:boolean; confirmLabel:string; onDecide:(decision:'confirm'|'decline')=>void;
+function ReviewDecisionControls({expiresAt, now, canConfirm, confirmDisabled, confirmLabel, onDecide}: {
+  expiresAt:string; now:number; canConfirm:boolean; confirmDisabled?:boolean; confirmLabel:string; onDecide:(decision:'confirm'|'decline')=>void;
 }) {
   if (now >= Date.parse(expiresAt)) return <p role="status">Confirmation expired. Ask for a new review.</p>;
   return <>
     <p>Review expires at <time dateTime={expiresAt}>{new Date(expiresAt).toLocaleTimeString()}</time>.</p>
     <div className="btn-row">
-      <Btn tone="primary" disabled={!canConfirm} onClick={() => onDecide('confirm')}>{confirmLabel}</Btn>
+      <Btn tone="primary" disabled={!canConfirm || confirmDisabled} onClick={() => onDecide('confirm')}>{confirmLabel}</Btn>
       <Btn disabled={!canConfirm} onClick={() => onDecide('decline')}>Decline</Btn>
     </div>
-    {canConfirm && <p className="small muted">When this is the only pending review, you can type “Confirm this proposal” or “Decline this proposal”.</p>}
+    {canConfirm && !confirmDisabled && <p className="small muted">When this is the only pending review, you can type “Confirm this proposal” or “Decline this proposal”.</p>}
   </>;
 }
 

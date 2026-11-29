@@ -146,6 +146,13 @@ func decodePlan(body string) (Plan, error) {
 			}
 			continue
 		}
+		if key == "adoptInputs" {
+			var raw json.RawMessage
+			if decoder.Decode(&raw) != nil || !validOperationArgument(raw, adoptionInputsArgument) || json.Unmarshal(raw, &plan.Adoption.Inputs) != nil {
+				return Plan{}, ErrInvalidPlan
+			}
+			continue
+		}
 		if key == "repositories" {
 			decoder.DisallowUnknownFields()
 			if err := decoder.Decode(&plan.TaskDraft.Repositories); err != nil || len(plan.TaskDraft.Repositories) == 0 {
@@ -300,6 +307,10 @@ func decodePlan(body string) (Plan, error) {
 			plan.Workflow.Agent = value
 		case "agentVersion":
 			plan.Workflow.AgentVersion = value
+		case "publishWorkflow":
+			plan.Publication.Workflow = value
+		case "publishNode":
+			plan.Publication.Node = value
 		case "publishAgent":
 			plan.Publication.Agent = value
 		case "sharedInstructions":
@@ -323,10 +334,10 @@ func decodePlan(body string) (Plan, error) {
 	if plan.Kind != CreateAgent && (seen["agentId"] || seen["agentName"] || seen["instructions"]) {
 		return Plan{}, ErrInvalidPlan
 	}
-	if plan.Kind != PublishAgent && (seen["publishAgent"] || seen["sharedInstructions"] || seen["grant"]) {
+	if plan.Kind != PublishAgent && (seen["publishAgent"] || seen["publishNode"] || seen["publishWorkflow"] || seen["sharedInstructions"] || seen["grant"]) {
 		return Plan{}, ErrInvalidPlan
 	}
-	if plan.Kind != AdoptAgentVersion && (seen["adoptWorkflow"] || seen["adoptNode"] || seen["adoptVersion"]) {
+	if plan.Kind != AdoptAgentVersion && (seen["adoptWorkflow"] || seen["adoptNode"] || seen["adoptVersion"] || seen["adoptInputs"]) {
 		return Plan{}, ErrInvalidPlan
 	}
 	if plan.Kind != CreateWorkflow && (seen["workflowId"] || seen["workflowName"] || seen["agent"] || seen["agentVersion"]) {

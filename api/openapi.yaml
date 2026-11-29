@@ -2419,6 +2419,32 @@ paths:
         "200": {$ref: "#/components/responses/ChatSession"}
         "404": {description: Session absent or inaccessible}
         "409": {description: Title is ineligible for retry or the Chat model is unavailable}
+  /api/v1/chat/sessions/{chatId}/operations/{operationId}/adoption-settings:
+    parameters:
+      - {$ref: "#/components/parameters/ChatSessionID"}
+      - {name: operationId, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [chat]
+      x-weft-role: admin
+      operationId: chatAdoptionSettings
+      description: Compare the two immutable catalog definitions in an owned adoption review. Protected values are masked and the response uses no-store.
+      responses:
+        "200":
+          description: Reviewed field changes outside the persisted transcript.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [field, before, after]
+                  properties:
+                    field: {type: string}
+                    before: {type: string}
+                    after: {type: string}
+        "403": {description: Administrator access required}
+        "404": {description: Session, review or catalog unavailable}
+        "409": {description: Reviewed definitions have changed}
   /api/v1/chat/sessions/{chatId}/operations/{operationId}/approval-detail:
     parameters:
       - {$ref: "#/components/parameters/ChatSessionID"}
@@ -3895,6 +3921,15 @@ components:
                 definitionDigest: {type: string, pattern: '^[0-9a-f]{64}$'}
                 before: {type: string}
                 after: {type: string}
+                source:
+                  type: object
+                  required: [workflow, node, workflowVersion, pinnedVersion, workflowDigest]
+                  properties:
+                    workflow: {type: string}
+                    node: {type: string}
+                    workflowVersion: {type: integer, minimum: 1}
+                    pinnedVersion: {type: integer, minimum: 1}
+                    workflowDigest: {type: string}
                 grants: {$ref: "#/components/schemas/ChatCatalogGrantReview"}
     ChatAgentAdoptionReview:
       allOf:
@@ -3918,6 +3953,18 @@ components:
                 before: {type: string}
                 after: {type: string}
                 grants: {$ref: "#/components/schemas/ChatCatalogGrantReview"}
+                currentAgentDigest: {type: string}
+                effectiveReadOnly: {type: boolean}
+                settings: {type: array, items: {type: string}}
+                missing: {type: array, items: {type: string}}
+                inputs:
+                  type: array
+                  items:
+                    type: object
+                    required: [name, value]
+                    properties:
+                      name: {type: string}
+                      value: {type: string}
                 removedParameters:
                   type: array
                   uniqueItems: true

@@ -200,7 +200,7 @@ and choose **Publish agent version**. The new version appears in Agents.
 Each workflow continues to use its own pinned version until it adopts a
 different one.
 
-To change a permission, name the agent, the tool and the change. For example,
+To change a permission, name the catalog agent or identify it by workflow and node. Specify the tool and the change. For example,
 “Require per-call approval for filesystem.read on Permission reader.” Compare
 the current and proposed permissions, including paths, commands, hosts, SCM
 connections, approval and rate limits. Publishing makes the version available
@@ -215,9 +215,15 @@ Choose **Adopt agent version** to discard the listed bindings and update the
 selected node. Its remaining parameter values and local instructions stay in
 place. Declining preserves the current pin and all values.
 Later turns in the reusable workflow pick up the saved version at rollout.
-A task that already started keeps the workflow copied at admission. Use the
-workflow editor to review versions that change runtime or other unsupported
-shared settings.
+A task that already started keeps the workflow copied at admission.
+
+Publication starts from the latest catalog version even when the selected node
+uses an older version. Adoption compares that node’s pin with the published
+version. The card loads the intervening setting differences from the catalog
+under the current administrator’s access. Environment values are masked.
+The review lists required parameters that still need values. Supply non-secret
+values in a new adoption request to complete the review, or decline to keep
+the node on its current version.
 
 ## Create a workflow using an existing agent
 

@@ -113,8 +113,9 @@ func TestChatAdoptionPinsOneNodeAndPreservesWorkflowOverrides(t *testing.T) {
 		saved.Spec.Nodes[1].Agent.Version != 1 || saved.Spec.Nodes[0].Prompt != "Read revised notes." {
 		t.Fatalf("workflow pin or overrides changed: %+v %+v %v", saved, record, err)
 	}
-	if rejection := proposal(3, 3, adminTok).Messages[1]; rejection.Review != nil || !strings.Contains(rejection.Text, "other shared settings") {
-		t.Fatalf("other settings were allowed through instruction-only review: %+v", rejection)
+	changed := proposal(3, 3, adminTok).Messages[1].Review
+	if changed == nil || changed.Adoption == nil || !slices.Contains(changed.Adoption.Settings, "readOnly") || changed.Adoption.EffectiveReadOnly == nil || !*changed.Adoption.EffectiveReadOnly {
+		t.Fatalf("catalog read-only change or effective local restriction missing from review: %+v", changed)
 	}
 	wrong := engine.GraphSaveReview{CreatedAt: saved.Metadata.CreatedAt.Add(time.Second), Operation: "stale-identity"}
 	if _, _, err := app.Engine.SaveReviewedGraph(t.Context(), saved, 2, "fixture", wrong); !errors.Is(err, engine.ErrConflict) {

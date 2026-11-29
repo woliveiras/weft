@@ -21,7 +21,29 @@ func (s *Server) reviewChatCatalogPublication(ctx context.Context, actor Identit
 	}
 	draft := plan.Publication
 	manager := agentcatalog.Manager{Store: s.Store}
-	item, err := findChatCatalogAgent(ctx, manager, draft.Agent)
+	var source *chat.CatalogNodeSource
+	var item agentcatalog.Agent
+	var err error
+	if draft.Workflow != "" {
+		workflow, readErr := s.findChatWorkflow(ctx, draft.Workflow)
+		if errors.Is(readErr, storage.ErrNotFound) {
+			out.Plan.Kind, out.Text = chat.Clarify, "Which saved workflow contains the node?"
+			return out
+		}
+		if readErr != nil {
+			out.Retryable, out.Text = true, "Could not read the workflow. Retry the saved request."
+			return out
+		}
+		n := workflow.Node(resolveChatControlNode(workflow, draft.Node))
+		if n == nil || n.Agent == nil {
+			out.Plan.Kind, out.Text = chat.Clarify, "Which node has the pinned catalog agent whose permission you want to change?"
+			return out
+		}
+		source = &chat.CatalogNodeSource{Workflow: workflow.Metadata.ID, Node: n.ID, WorkflowVersion: workflow.Metadata.Version, PinnedVersion: n.Agent.Version, WorkflowDigest: installation.Digest(workflow)}
+		item, err = manager.Get(ctx, n.Agent.ID)
+	} else {
+		item, err = findChatCatalogAgent(ctx, manager, draft.Agent)
+	}
 	if errors.Is(err, storage.ErrNotFound) {
 		out.Text, out.Plan.Kind = "Which reusable catalog agent should receive the shared change? Enter its ID or unique catalog name.", chat.Clarify
 		return out
@@ -52,7 +74,7 @@ func (s *Server) reviewChatCatalogPublication(ctx context.Context, actor Identit
 		next.Prompt = draft.Instructions
 	}
 	publication := chat.CatalogPublication{
-		ID: item.ID, Name: current.Definition.Name, PreviousVersion: current.Version, Revision: item.Revision,
+		Source: source, ID: item.ID, Name: current.Definition.Name, PreviousVersion: current.Version, Revision: item.Revision,
 		DefinitionDigest: installation.Digest(current.Definition), Before: current.Definition.Prompt, After: next.Prompt, Grants: grants,
 	}
 	out.Review, err = chat.NewCatalogPublicationReview(actor.chatOwner, sessionID, publication, time.Now())
@@ -87,6 +109,18 @@ func (s *Server) applyChatCatalogPublication(ctx context.Context, actor Identity
 	old := agent.Versions[len(agent.Versions)-1]
 	if agent.Revision != p.Revision || old.Version != p.PreviousVersion || installation.Digest(old.Definition) != p.DefinitionDigest {
 		return finish(chat.ReviewConflict, 0)
+	}
+	if source := p.Source; source != nil {
+		g, err := s.Store.GetGraph(ctx, source.Workflow, 0)
+		if errors.Is(err, storage.ErrNotFound) {
+			return finish(chat.ReviewConflict, 0)
+		}
+		if err != nil {
+			return finish(chat.ReviewUnknown, 0)
+		}
+		if g.Metadata.Version != source.WorkflowVersion || installation.Digest(g) != source.WorkflowDigest {
+			return finish(chat.ReviewConflict, 0)
+		}
 	}
 	next := old.Definition
 	if p.Grants != nil {

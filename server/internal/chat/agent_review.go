@@ -408,6 +408,9 @@ func (s Sessions) ClaimReview(ctx context.Context, owner, sessionID, reviewID, d
 			if err := review.ValidateConfirmation(owner, sessionID, digest, time.Now()); err != nil {
 				return false, err
 			}
+			if review.Adoption != nil && len(review.Adoption.Missing) > 0 {
+				return false, storage.ErrConflict
+			}
 			if edit := review.TaskCorrection; edit != nil && edit.Channel != nil && edit.Channel.Choice == "" {
 				return false, storage.ErrConflict
 			}

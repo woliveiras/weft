@@ -264,6 +264,7 @@ func (s *Server) routes() {
 		{"PUT /api/v1/chat/sessions/{chatID}/title", R, s.renameChat},
 		{"POST /api/v1/chat/sessions/{chatID}/title/retry", R, s.retryChatTitle},
 		{"GET /api/v1/chat/sessions/{chatID}/operations/{operationID}/pr-diff", O, s.inspectChatPRDiff},
+		{"GET /api/v1/chat/sessions/{chatID}/operations/{operationID}/adoption-settings", A, s.chatAdoptionSettings},
 		{"GET /api/v1/chat/sessions/{chatID}/operations/{operationID}/approval-detail", O, s.chatApprovalDetail},
 		{"POST /api/v1/chat/sessions/{chatID}/operations/{operationID}/channel-payload", O, s.chooseChatChannelPayload},
 		{"POST /api/v1/chat/sessions/{chatID}/operations/{operationID}/pr-comment-review", O, s.prepareChatPRComments},

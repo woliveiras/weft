@@ -144,6 +144,19 @@ func consoleFixtureResponse(request *llm.ChatRequest) (*llm.ChatResponse, error)
 		toolName, arguments = "control_workflow", `{"controlWorkflow":"chat-publication","controlNode":"reviewer","controlAction":"pause"}`
 	case "Prepare a retry of my failed documentation task.":
 		toolName, arguments = "retry_task", `{"task":"Failed documentation task fixture","title":"Retry documentation task"}`
+	case "Require approval for filesystem.read on reviewer in lagging-workflow.":
+		toolName, arguments = "publish_agent_version", `{"publishWorkflow":"lagging-workflow","publishNode":"reviewer","grant":{"action":"edit","name":"filesystem.read","approval":"required"}}`
+	case "Review adoption of that version on that node.":
+		found := false
+		for _, message := range request.Messages {
+			if message.Role == llm.RoleAssistant && strings.Contains(message.Content, "catalog agent lagging-catalog at version 3") && strings.Contains(message.Content, "workflow was lagging-workflow, node reviewer") {
+				found = true
+			}
+		}
+		if !found {
+			return nil, errors.New("missing published version and selected node in verified context")
+		}
+		toolName, arguments = "adopt_agent_version", `{"adoptWorkflow":"lagging-workflow","adoptNode":"reviewer","adoptVersion":"3"}`
 	case "Require per-call approval for filesystem.read on Permission reader.":
 		toolName, arguments = "publish_agent_version", `{"publishAgent":"permission-reader","grant":{"name":"filesystem.read","action":"edit","approval":"required"}}`
 	case "Adopt version 2 of Permission reader on reviewer in permission-review.":

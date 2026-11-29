@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"net/http"
 	"reflect"
 	"slices"
 	"time"
@@ -54,22 +55,41 @@ func (s *Server) reviewChatAdoption(ctx context.Context, actor Identity, session
 		out.Text = "This node already uses that catalog version."
 		return out
 	}
-	removed, compatible := adoptionParameterRemovals(current.Definition, target.Definition)
-	if !compatible {
-		out.Text, out.Destination = "These versions also differ in runtime or other shared settings. Review their full effect in Workflows.", "workflows"
+	changes, err := chat.CatalogSettingChanges(current.Definition, target.Definition)
+	if err != nil {
+		out.Text, out.Destination = "The catalog differences could not be reviewed here. Inspect the versions in Workflows.", "workflows"
 		return out
+	}
+	removed := chat.RemovedCatalogParameters(current.Definition, target.Definition)
+	missing, err := chat.MissingCatalogInputs(*node.Agent, target.Definition.Parameters, request.Inputs)
+	if err != nil {
+		out.Text, out.Plan.Kind = "Supply values only for missing required parameters on this node.", chat.Clarify
+		return out
+	}
+	var effectiveReadOnly *bool
+	if current.Definition.ReadOnly != target.Definition.ReadOnly {
+		readOnly := node.Workspace.ReadOnly || target.Definition.ReadOnly
+		effectiveReadOnly = &readOnly
 	}
 	review, err := chat.NewAgentAdoptionReview(actor.chatOwner, sessionID, chat.AgentAdoption{
 		WorkflowID: source.Metadata.ID, NodeID: node.ID, WorkflowVersion: source.Metadata.Version,
 		WorkflowCreated: source.Metadata.CreatedAt, WorkflowDigest: installation.Digest(source),
 		AgentID: node.Agent.ID, CurrentVersion: current.Version, TargetVersion: target.Version,
-		Grants: chat.CompareCatalogGrants(current.Definition.Tools, target.Definition.Tools), RemovedParameters: removed, AgentDigest: installation.Digest(target.Definition), Before: current.Definition.Prompt, After: target.Definition.Prompt,
+		AgentDigest: installation.Digest(target.Definition), CurrentAgentDigest: installation.Digest(current.Definition),
+		Before: current.Definition.Prompt, After: target.Definition.Prompt,
+		Grants:   chat.CompareCatalogGrants(current.Definition.Tools, target.Definition.Tools),
+		Settings: settingFields(changes), EffectiveReadOnly: effectiveReadOnly,
+		RemovedParameters: removed, Missing: missing, Inputs: request.Inputs,
 	}, time.Now())
 	if err != nil {
 		out.Text, out.Destination = "The complete change cannot be safely reviewed here. Compare the catalog versions in Workflows.", "workflows"
 		return out
 	}
-	applyCatalogPin(node.Agent, target.Version, removed)
+	if len(missing) > 0 {
+		out.Text, out.Review = "Review the changes. Supply the missing required values in a new adoption request to enable confirmation.", review
+		return out
+	}
+	applyCatalogPin(node.Agent, target.Version, removed, request.Inputs)
 	if err := s.Engine.ResolveAgentBindings(ctx, source); err != nil || !s.Engine.Validate(source).Valid {
 		out.Text, out.Destination = "The new catalog version needs additional workflow configuration. Inspect the binding in Workflows.", "workflows"
 		return out
@@ -85,8 +105,8 @@ func catalogVersion(agent agentcatalog.Agent, version int) (agentcatalog.Version
 	return agent.Versions[version-1], true
 }
 
-// Instructions and grants have their own before/after review. Every other
-// shared setting must match, apart from explicit parameter removals.
+// Earlier reviews carried no cumulative comparison. Honor only the changes
+// those cards could show when they were created.
 func adoptionParameterRemovals(current, target domain.AgentDefinition) ([]string, bool) {
 	current.Prompt, target.Prompt = "", ""
 	current.Tools, target.Tools = nil, nil
@@ -115,9 +135,15 @@ func adoptionParameterRemovals(current, target domain.AgentDefinition) ([]string
 	return removed, true
 }
 
-func applyCatalogPin(binding *domain.AgentBinding, version int, removed []string) {
+func applyCatalogPin(binding *domain.AgentBinding, version int, removed []string, inputs []chat.CatalogParameterInput) {
 	for _, name := range removed {
 		delete(binding.Parameters, name)
+	}
+	if len(inputs) > 0 && binding.Parameters == nil {
+		binding.Parameters = map[string]string{}
+	}
+	for _, p := range inputs {
+		binding.Parameters[p.Name] = p.Value
 	}
 	binding.Version = version
 }
@@ -151,12 +177,26 @@ func (s *Server) applyChatAdoption(ctx context.Context, actor Identity, sessionI
 	}
 	newVersion, ok := catalogVersion(a, p.TargetVersion)
 	oldVersion, available := catalogVersion(a, p.CurrentVersion)
-	removed, compatible := adoptionParameterRemovals(oldVersion.Definition, newVersion.Definition)
 	if !ok || !available || installation.Digest(newVersion.Definition) != p.AgentDigest ||
-		!compatible || !reflect.DeepEqual(chat.CompareCatalogGrants(oldVersion.Definition.Tools, newVersion.Definition.Tools), p.Grants) || !slices.Equal(removed, p.RemovedParameters) {
+		!reflect.DeepEqual(chat.CompareCatalogGrants(oldVersion.Definition.Tools, newVersion.Definition.Tools), p.Grants) {
 		return finish(chat.ReviewConflict, 0)
 	}
-	applyCatalogPin(node.Agent, p.TargetVersion, removed)
+	removed := chat.RemovedCatalogParameters(oldVersion.Definition, newVersion.Definition)
+	if !slices.Equal(removed, p.RemovedParameters) {
+		return finish(chat.ReviewConflict, 0)
+	}
+	if p.CurrentAgentDigest == "" {
+		if _, compatible := adoptionParameterRemovals(oldVersion.Definition, newVersion.Definition); !compatible {
+			return finish(chat.ReviewConflict, 0)
+		}
+	} else if installation.Digest(oldVersion.Definition) != p.CurrentAgentDigest {
+		return finish(chat.ReviewConflict, 0)
+	}
+	missing, err := chat.MissingCatalogInputs(*node.Agent, newVersion.Definition.Parameters, p.Inputs)
+	if err != nil || len(missing) > 0 || len(p.Missing) > 0 {
+		return finish(chat.ReviewConflict, 0)
+	}
+	applyCatalogPin(node.Agent, p.TargetVersion, removed, p.Inputs)
 	if err := s.validateEnvironmentOrigin(ctx, workflow); err != nil {
 		return finish(chat.ReviewConflict, 0)
 	}
@@ -191,4 +231,47 @@ func (s *Server) chatAdoptionReceipt(ctx context.Context, review *chat.Operation
 		record.Version == graph.Metadata.Version && record.Version == p.WorkflowVersion+1 &&
 		node != nil && node.Agent != nil && node.Agent.ID == p.AgentID && node.Agent.Version == p.TargetVersion
 	return record.Version, found, nil
+}
+
+func settingFields(changes []chat.CatalogSettingChange) []string {
+	if len(changes) == 0 {
+		return nil
+	}
+	fields := make([]string, len(changes))
+	for i, c := range changes {
+		fields[i] = c.Field
+	}
+	return fields
+}
+
+func (s *Server) chatAdoptionSettings(w http.ResponseWriter, r *http.Request) error {
+	actor, err := s.chatOwner(r)
+	if err != nil {
+		return err
+	}
+	session, err := s.chatStore().Get(r.Context(), actor.chatOwner, r.PathValue("chatID"))
+	if err != nil {
+		return chatError(err)
+	}
+	review := chatReviewByID(session, r.PathValue("operationID"))
+	if review == nil || review.Adoption == nil || !actor.Role.Allows(review.DecisionRole()) {
+		return storage.ErrNotFound
+	}
+	p := review.Adoption
+	agent, err := (agentcatalog.Manager{Store: s.Store}).Get(r.Context(), p.AgentID)
+	if err != nil {
+		return err
+	}
+	before, bok := catalogVersion(agent, p.CurrentVersion)
+	after, aok := catalogVersion(agent, p.TargetVersion)
+	if !bok || !aok || installation.Digest(before.Definition) != p.CurrentAgentDigest || installation.Digest(after.Definition) != p.AgentDigest {
+		return storage.ErrConflict
+	}
+	changes, err := chat.CatalogSettingChanges(before.Definition, after.Definition)
+	if err != nil || !slices.Equal(settingFields(changes), p.Settings) {
+		return storage.ErrConflict
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, changes)
+	return nil
 }
