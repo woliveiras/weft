@@ -60,8 +60,8 @@ func ProjectTaskEvidence(out *TaskSummary, view *taskrun.View) {
 			}
 			if ref.SCMConnection != "" {
 				row.Delivery = "unverified"
-				if member.Delivery == "pending" {
-					row.Delivery = "pending"
+				if member.Delivery == "pending" || member.Delivery == "unchanged" {
+					row.Delivery = member.Delivery
 				}
 				phase, state, _ := strings.Cut(member.Delivery, " ")
 				if (phase == "push" || phase == "pull_request") && (state == "confirmed" || state == "failed" || state == "unverified" || state == "pending" || state == "blocked") {

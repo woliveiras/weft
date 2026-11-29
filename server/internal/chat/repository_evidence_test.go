@@ -26,6 +26,12 @@ func TestRepositoryEvidenceRejectsUnconfirmedPRsAndRawDetails(t *testing.T) {
 		t.Fatal(out)
 	}
 	out.Repositories = nil
+	v.Repositories[0].Delivery = "unchanged"
+	ProjectTaskEvidence(&out, &v)
+	if len(out.Repositories) != 1 || out.Repositories[0].Delivery != "unchanged" || out.Repositories[0].PullRequest != 0 {
+		t.Fatal(out)
+	}
+	out.Repositories = nil
 	d.ExecutionGraphID = "other"
 	ProjectTaskEvidence(&out, &v)
 	if len(out.Repositories) != 0 {

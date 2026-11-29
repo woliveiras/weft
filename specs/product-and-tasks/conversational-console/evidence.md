@@ -452,3 +452,7 @@ The lagging-pin journey published v3 from v2 for a node still on v1. Chromium ve
 ### S50c — Add a catalog reviewer to an existing workflow
 
 Chromium reopened a pending review, displayed the selected agent’s permissions and confirmed the new event-driven node. From that conversation the administrator requested a permission change for the newly added node, published the catalog version, and opened a separate adoption review. A second conversation adopted the version first. The original review reported a conflict. Independent API reads verified the exact node pin, the sibling and input channel after both saves. The HTTP/SQLite test also covered administrator authorization, optional parameter overrides, occupied IDs, stale confirmations and replay. [API journey](../../../server/internal/api/chat_add_catalog_node_test.go) · [Browser journey](../../../web/e2e/chat-session.spec.ts)
+
+### S49 — Delivery evidence for unchanged repositories
+
+With three Git checkouts in the Docker task fixture, the task service identified every repository as unchanged. The Chat progress projection carried that result for each alias without attaching a PR number. Unverified delivery remains a separate outcome. The operator action to retry one repository from Chat is still open. [Docker integration](../../../server/internal/api/task_repositories_test.go) · [Projection cases](../../../server/internal/chat/repository_evidence_test.go)

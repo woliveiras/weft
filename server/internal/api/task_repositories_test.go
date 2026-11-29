@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/woliveiras/weft/server/internal/chat"
 	"github.com/woliveiras/weft/server/internal/config"
 	"github.com/woliveiras/weft/server/internal/domain"
 	"github.com/woliveiras/weft/server/internal/llm"
@@ -527,6 +528,16 @@ fi
 		if mode == "unchanged" && strings.Contains(strings.Join(progress.Blockers, " "), "no repository changed") {
 			if progress.State == "succeeded" {
 				t.Fatal("empty PR task succeeded")
+			}
+			summary := chat.TaskSummary{ID: d.ID}
+			chat.ProjectTaskEvidence(&summary, &progress)
+			if len(summary.Repositories) != len(aliases) {
+				t.Fatalf("missing Chat evidence: %+v", summary)
+			}
+			for _, row := range summary.Repositories {
+				if row.Delivery != "unchanged" || row.PullRequest != 0 {
+					t.Fatalf("invalid unchanged Chat evidence: %+v", row)
+				}
 			}
 			for _, row := range progress.Repositories {
 				if row.Delivery != "unchanged" || row.PullRequest != nil {
