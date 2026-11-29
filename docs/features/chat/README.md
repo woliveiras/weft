@@ -207,6 +207,13 @@ connections, approval and rate limits. Publishing makes the version available
 in the catalog. To use it, name the workflow, node and published version in a
 separate adoption request and confirm the permissions for that node.
 
+## Add a catalog agent to an existing workflow
+
+Name the workflow, new node ID, catalog agent and version, for example “Add
+Copy Editor v2 to Editorial as reviewer.” Review its instructions, parameters
+and permissions, then choose **Add workflow node**. The node takes turns on
+events. Connect it in the workflow editor to route work to it through a channel.
+
 ## Adopt a catalog version in a workflow
 
 Name the workflow, node and version to adopt. Review the old and new shared

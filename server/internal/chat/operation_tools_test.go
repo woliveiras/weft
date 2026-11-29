@@ -43,6 +43,8 @@ func TestNativeOperationToolsCoverTheSupportedPlans(t *testing.T) {
 			Plan{Kind: "agent.create", Agent: AgentDraft{ID: "doc-reader", Name: "Reader", Instructions: "Read the examples."}}},
 		{"publish_agent_version", `{"publishAgent":"doc-reader","sharedInstructions":"Check links."}`,
 			Plan{Kind: "agent.publish", Publication: CatalogPublicationDraft{Agent: "doc-reader", Instructions: "Check links."}}},
+		{"add_workflow_agent", `{"adoptWorkflow":"docs","adoptNode":"reviewer","nodeCatalogAgent":"reader","adoptVersion":"1"}`,
+			Plan{Kind: AddWorkflowAgent, Adoption: AgentAdoptionDraft{Workflow: "docs", Node: "reviewer", Agent: "reader", Version: "1"}}},
 		{"adopt_agent_version", `{"adoptWorkflow":"docs","adoptNode":"reader","adoptVersion":"3"}`,
 			Plan{Kind: "workflow.adopt_agent", Adoption: AgentAdoptionDraft{Workflow: "docs", Node: "reader", Version: "3"}}},
 		{"create_workflow", `{"workflowId":"doc-review","workflowName":"Documentation review","agent":"doc-reader","agentVersion":"1"}`,

@@ -144,6 +144,21 @@ func consoleFixtureResponse(request *llm.ChatRequest) (*llm.ChatResponse, error)
 		toolName, arguments = "control_workflow", `{"controlWorkflow":"chat-publication","controlNode":"reviewer","controlAction":"pause"}`
 	case "Prepare a retry of my failed documentation task.":
 		toolName, arguments = "retry_task", `{"task":"Failed documentation task fixture","title":"Retry documentation task"}`
+	case "Add catalog-reader-e2e version 1 as the reviewer node in chat-add-node.":
+		toolName, arguments = "add_workflow_agent", `{"adoptWorkflow":"chat-add-node","adoptNode":"reviewer","nodeCatalogAgent":"catalog-reader-e2e","adoptVersion":"1"}`
+	case "Require approval for git.read on the node just added.":
+		found := false
+		for _, m := range request.Messages {
+			if m.Role == llm.RoleAssistant && strings.Contains(m.Content, "workflow chat-add-node at version 2 with node reviewer pinned to catalog agent catalog-reader-e2e at version 1.") {
+				found = true
+			}
+		}
+		if !found {
+			return nil, errors.New("missing confirmed new node in Chat history")
+		}
+		toolName, arguments = "publish_agent_version", `{"publishWorkflow":"chat-add-node","publishNode":"reviewer","grant":{"action":"edit","name":"git.read","approval":"required"}}`
+	case "Adopt version 2 on reviewer in chat-add-node.":
+		toolName, arguments = "adopt_agent_version", `{"adoptWorkflow":"chat-add-node","adoptNode":"reviewer","adoptVersion":"2"}`
 	case "Require approval for filesystem.read on reviewer in lagging-workflow.":
 		toolName, arguments = "publish_agent_version", `{"publishWorkflow":"lagging-workflow","publishNode":"reviewer","grant":{"action":"edit","name":"filesystem.read","approval":"required"}}`
 	case "Review adoption of that version on that node.":

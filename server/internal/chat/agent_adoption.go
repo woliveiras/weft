@@ -6,9 +6,11 @@ import (
 )
 
 const AdoptAgentVersion = "workflow.adopt_agent"
+const AddWorkflowAgent = "workflow.add_agent"
 
 type AgentAdoptionDraft struct {
 	Workflow string
+	Agent    string
 	Node     string
 	Version  string
 	Inputs   []CatalogParameterInput
@@ -32,6 +34,7 @@ type AgentAdoption struct {
 	WorkflowCreated    time.Time               `json:"workflowCreated"`
 	WorkflowDigest     string                  `json:"workflowDigest"`
 	AgentID            string                  `json:"agentId"`
+	NewNode            bool                    `json:"newNode,omitempty"`
 	CurrentVersion     int                     `json:"currentVersion"`
 	TargetVersion      int                     `json:"targetVersion"`
 	AgentDigest        string                  `json:"agentDigest"`
@@ -49,7 +52,7 @@ type AgentAdoption struct {
 func NewAgentAdoptionReview(owner, session string, adoption AgentAdoption, now time.Time) (*OperationReview, error) {
 	if !validCatalogInputs(adoption.Inputs) || !shortLabel(adoption.WorkflowID) || !shortLabel(adoption.NodeID) || !shortLabel(adoption.AgentID) ||
 		adoption.WorkflowVersion < 1 || adoption.WorkflowCreated.IsZero() || adoption.WorkflowDigest == "" ||
-		adoption.CurrentVersion < 1 || adoption.TargetVersion < 1 || adoption.CurrentVersion == adoption.TargetVersion ||
+		adoption.CurrentVersion < 0 || (adoption.CurrentVersion == 0) != adoption.NewNode || adoption.TargetVersion < 1 || adoption.CurrentVersion == adoption.TargetVersion ||
 		!adoption.Grants.valid() || adoption.AgentDigest == "" || !safeText(adoption.Before, 3000) || !safeText(adoption.After, 3000) {
 		return nil, ErrInvalidPlan
 	}

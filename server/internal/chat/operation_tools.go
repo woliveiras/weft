@@ -52,7 +52,7 @@ var repositoryArguments = operationArgument{
 	},
 }
 
-var adoptionInputsArgument = operationArgument{name: "adoptInputs", description: "Non-secret values explicitly supplied for missing required parameters. Never invent values.", maxItems: 32, items: []operationArgument{requiredArgument("name", "Parameter name."), requiredArgument("value", "Supplied value.")}}
+var adoptionInputsArgument = operationArgument{name: "adoptInputs", description: "Non-secret values explicitly supplied for missing required parameters, or for declared parameters when adding a new node. Never invent values.", maxItems: 32, items: []operationArgument{requiredArgument("name", "Parameter name."), requiredArgument("value", "Supplied value.")}}
 
 var catalogGrantArgument = operationArgument{name: "grant", description: "Change one named tool permission. On edit, omitted fields retain their current settings. Send an empty list only to clear that scope.", object: true, items: []operationArgument{
 	requiredArgument("action", "Requested change.", "add", "edit", "remove"), requiredArgument("name", "Exact tool or capability pattern."),
@@ -104,6 +104,10 @@ var operationTools = []operationTool{
 	nativeOperation("publish_agent_version", PublishAgent, "Review publication of shared catalog instructions or a single named tool permission. Supply exactly one of sharedInstructions and grant. Existing workflow pins do not change. Ask which scope is intended if shared publication, workflow-local instructions or one-time guidance are ambiguous.",
 		optionalArgument("publishAgent", "The stated catalog agent ID or name. For a permission requested on a workflow node, provide publishWorkflow and publishNode instead."),
 		optionalArgument("publishWorkflow", "Workflow containing the pinned node."), optionalArgument("publishNode", "Pinned node named in the request."), optionalArgument("sharedInstructions", "Complete replacement text for the shared instructions."), catalogGrantArgument),
+	nativeOperation("add_workflow_agent", AddWorkflowAgent, "Review adding a new event-driven catalog agent node to an existing workflow. The node starts without channel connections. If the requested outcome requires routing messages, explain this scope before proposing the change.",
+		requiredArgument("adoptWorkflow", "Existing workflow ID or name."), requiredArgument("adoptNode", "New node ID, a DNS label."),
+		requiredArgument("nodeCatalogAgent", "Existing catalog agent ID or name."), requiredArgument("adoptVersion", "Requested version number as a string, or latest if explicitly requested."),
+		adoptionInputsArgument),
 	nativeOperation("adopt_agent_version", AdoptAgentVersion, "Prepare a separate review to adopt an explicit catalog agent version on one workflow node. A catalog publication does not imply adoption. Ask if any target or version is missing.",
 		requiredArgument("adoptWorkflow", "The stated workflow ID or name."), requiredArgument("adoptNode", "The stated node ID or name."),
 		requiredArgument("adoptVersion", "Requested version as a decimal string, or latest only if explicitly requested."),

@@ -26,6 +26,18 @@ func TestModelFollowUpUsesOnlyObservedSafeReferences(t *testing.T) {
 	}
 }
 
+func TestNodeReferenceUsesConfirmedIdentifiersOnly(t *testing.T) {
+	r := &OperationReview{Adoption: &AgentAdoption{WorkflowID: "editorial", NodeID: "reader", AgentID: "library", TargetVersion: 1, After: "private instructions"}, State: ReviewCreated, ResultVersion: 2}
+	m := Message{Role: "assistant", Review: r}
+	if got := observedReference(m); got != "Weft saved workflow editorial at version 2 with node reader pinned to catalog agent library at version 1." {
+		t.Fatal(got)
+	}
+	r.State = ReviewDeclined
+	if got := observedReference(m); got != "" {
+		t.Fatal(got)
+	}
+}
+
 func TestObservedInventoryPreservesVisiblePositionsAndDropsUntrustedFields(t *testing.T) {
 	v := Inspection{Area: "projects"}
 	v.AddResource("prj_first", "prj_first · Example")

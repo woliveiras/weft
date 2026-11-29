@@ -3947,7 +3947,8 @@ components:
                 workflowCreated: {type: string, format: date-time}
                 workflowDigest: {type: string, pattern: '^[0-9a-f]{64}$'}
                 agentId: {type: string}
-                currentVersion: {type: integer, minimum: 1}
+                newNode: {type: boolean, description: Adds an event-driven node without channel connections.}
+                currentVersion: {type: integer, minimum: 0, description: Zero when adding a new node.}
                 targetVersion: {type: integer, minimum: 1}
                 agentDigest: {type: string, pattern: '^[0-9a-f]{64}$'}
                 before: {type: string}

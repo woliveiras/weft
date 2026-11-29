@@ -204,7 +204,7 @@ export interface ChatCatalogPublicationReview extends ChatReviewState {
 export interface ChatAgentAdoptionReview extends ChatReviewState {
   adoption: {
     workflowId: string; nodeId: string; workflowVersion: number; agentId: string;
-    currentVersion: number; targetVersion: number; before: string; after: string; removedParameters?: string[]; grants?: ChatGrantReview; settings?: string[]; effectiveReadOnly?: boolean; inputs?: {name:string;value:string}[]; missing?:string[];
+    newNode?: boolean; currentVersion: number; targetVersion: number; before: string; after: string; removedParameters?: string[]; grants?: ChatGrantReview; settings?: string[]; effectiveReadOnly?: boolean; inputs?: {name:string;value:string}[]; missing?:string[];
   };
 }
 

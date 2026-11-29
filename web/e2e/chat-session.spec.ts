@@ -866,6 +866,54 @@ test('reviews a shared tool permission before publishing and again before adopti
   expect(sibling.tools).toEqual([original,{name:'git.read'}]);
 });
 
+test('adds a catalog reviewer to an existing workflow after review', async ({page,request})=>{
+  await selectFixtureModel(request);
+  const id='catalog-reader-e2e', graphId='chat-add-node';
+  expect((await request.post('/api/v1/agents',{headers,data:{id,definition:{name:'Browser catalog reader',prompt:'Review pages',runtime:{kind:'native'},tools:[{name:'git.read'}]}}})).status()).toBe(201);
+  expect((await request.post('/api/v1/graphs',{headers,data:{metadata:{id:graphId},spec:{
+    nodes:[{id:'author',agent:{id,version:1},localInstructions:'Preserve citations'}],
+    channels:[{id:'drafts',type:'queue',to:['author']}]}}})).status()).toBe(201);
+  const read=async ():Promise<GraphSummary> => (await request.get(`/api/v1/graphs/${graphId}`,{headers})).json();
+  const before=(await read()).graph;
+  await page.addInitScript(()=>localStorage.setItem('weftToken','e2e-admin-token'));
+  await page.goto('/');
+  await send(page,'Add catalog-reader-e2e version 1 as the reviewer node in chat-add-node.');
+  const review=page.getByRole('region',{name:'Add catalog agent to chat-add-node / reviewer'});
+  await expect(review).toContainText('Channel connections are configured separately.');
+  expect((await read()).graph.spec.nodes).toEqual(before.spec.nodes);
+  await page.reload();
+  await expect(review.getByRole('region',{name:'Proposed tool permissions'})).toContainText('git.read');
+  await review.getByRole('button',{name:'Add workflow node'}).click();
+  await expect(review).toContainText('Workflow version 2 saved with catalog version 1.');
+  const saved=(await read()).graph;
+  expect(saved.spec.nodes).toHaveLength(2);
+  expect(saved.spec.nodes[0]).toEqual(before.spec.nodes[0]);
+  expect(saved.spec.nodes[1]).toMatchObject({id:'reviewer',agent:{id,version:1},loop:{mode:'event'}});
+  expect(saved.spec.channels).toEqual(before.spec.channels);
+  await send(page,'Require approval for git.read on the node just added.');
+  const publication=page.getByRole('region',{name:'Publish shared permissions for Browser catalog reader'});
+  await publication.getByRole('button',{name:'Publish agent version'}).click();
+  await expect(publication).toContainText('Catalog version 2 published.');
+  expect((await read()).graph.metadata.version).toBe(2);
+  await send(page,'Adopt version 2 on reviewer in chat-add-node.');
+  const adoption=page.getByRole('region',{name:'Adopt agent version for chat-add-node / reviewer'});
+  await expect(adoption).toBeVisible();
+  const firstReviewURL=page.url();
+  await page.getByRole('button',{name:'New chat',exact:true}).click();
+  await expect(page).toHaveURL(/#\/chat$/);
+  await expect(page.getByRole('heading',{name:'Chat',exact:true})).toBeVisible();
+  await send(page,'Adopt version 2 on reviewer in chat-add-node.');
+  await adoption.getByRole('button',{name:'Adopt agent version',exact:true}).click();
+  await expect(adoption).toContainText('Workflow version 3 saved with catalog version 2.');
+  await page.goto(firstReviewURL);
+  await adoption.getByRole('button',{name:'Adopt agent version',exact:true}).click();
+  await expect(adoption).toContainText('The workflow or catalog binding changed.');
+  const final=(await read()).graph;
+  expect(final.spec.nodes[0]).toEqual(before.spec.nodes[0]);
+  expect(final.spec.nodes[1]).toMatchObject({id:'reviewer',agent:{id,version:2},tools:[{name:'git.read',requiresApproval:true}]});
+  expect(final.spec.channels).toEqual(before.spec.channels);
+});
+
 test('publishes from the catalog head and can decline the cumulative adoption on the older node', async ({page,request})=>{
   await selectFixtureModel(request);
   const definition = {name:'Catalog diff fixture',description:'Old description',prompt:'First instructions',

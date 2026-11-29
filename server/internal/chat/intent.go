@@ -317,6 +317,8 @@ func decodePlan(body string) (Plan, error) {
 			plan.Publication.Instructions = value
 		case "adoptWorkflow":
 			plan.Adoption.Workflow = value
+		case "nodeCatalogAgent":
+			plan.Adoption.Agent = value
 		case "adoptNode":
 			plan.Adoption.Node = value
 		case "adoptVersion":
@@ -337,7 +339,10 @@ func decodePlan(body string) (Plan, error) {
 	if plan.Kind != PublishAgent && (seen["publishAgent"] || seen["publishNode"] || seen["publishWorkflow"] || seen["sharedInstructions"] || seen["grant"]) {
 		return Plan{}, ErrInvalidPlan
 	}
-	if plan.Kind != AdoptAgentVersion && (seen["adoptWorkflow"] || seen["adoptNode"] || seen["adoptVersion"] || seen["adoptInputs"]) {
+	if seen["nodeCatalogAgent"] && plan.Kind != AddWorkflowAgent {
+		return Plan{}, ErrInvalidPlan
+	}
+	if plan.Kind != AddWorkflowAgent && plan.Kind != AdoptAgentVersion && (seen["adoptWorkflow"] || seen["adoptNode"] || seen["adoptVersion"] || seen["adoptInputs"]) {
 		return Plan{}, ErrInvalidPlan
 	}
 	if plan.Kind != CreateWorkflow && (seen["workflowId"] || seen["workflowName"] || seen["agent"] || seen["agentVersion"]) {
@@ -429,7 +434,10 @@ func decodePlan(body string) (Plan, error) {
 		if !plan.Approval.valid(plan.Task) || seen["question"] || (seen["approvalId"] && seen["task"]) {
 			return Plan{}, ErrInvalidPlan
 		}
-	case AdoptAgentVersion:
+	case AdoptAgentVersion, AddWorkflowAgent:
+		if plan.Kind == AddWorkflowAgent && (!shortLabel(plan.Adoption.Agent) || !workflowDraftID.MatchString(plan.Adoption.Node)) {
+			return Plan{}, ErrInvalidPlan
+		}
 		if !plan.Adoption.valid() || seen["task"] || seen["question"] {
 			return Plan{}, ErrInvalidPlan
 		}

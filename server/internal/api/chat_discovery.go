@@ -46,6 +46,9 @@ func discoverySlots(p *chat.Plan) []discoverySlot {
 		node(&p.Guidance.Graph, &p.Guidance.Node)
 	case chat.EditInstructions:
 		node(&p.Instructions.Graph, &p.Instructions.Node)
+	case chat.AddWorkflowAgent:
+		add("workflows", &p.Adoption.Workflow)
+		add("agents", &p.Adoption.Agent)
 	case chat.AdoptAgentVersion:
 		node(&p.Adoption.Workflow, &p.Adoption.Node)
 	case chat.CreateWorkflow:

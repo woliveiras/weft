@@ -1017,17 +1017,18 @@ function AgentAdoptionCard({sessionId, review, now, canConfirm, onDecide, onView
   const hasSettings = !!pinned.settings?.length;
   const details = useAsync(() => hasSettings ? api.chatAdoptionSettings(sessionId,review.id) : Promise.resolve([]), [sessionId,review.id,hasSettings], () => true);
   const settingsReady = !hasSettings || (!!details.data && !details.error && !details.loading);
+  const selectNode = !pinned.newNode || review.state === 'created';
   const anchor = `chat-adoption-${review.id}`;
-  return <section className="chat-agent-review" aria-label={`Adopt agent version for ${pinned.workflowId} / ${pinned.nodeId}`}>
+  return <section className="chat-agent-review" aria-label={`${pinned.newNode ? 'Add catalog agent to' : 'Adopt agent version for'} ${pinned.workflowId} / ${pinned.nodeId}`}>
     <h3>{pinned.agentId}</h3>
     <dl>
       <dt>Workflow node</dt><dd>{pinned.workflowId} / {pinned.nodeId} · Workflow version {pinned.workflowVersion}</dd>
-      <dt>Catalog version</dt><dd>Version {pinned.currentVersion} → Version {pinned.targetVersion}</dd>
+      <dt>Catalog version</dt><dd>{!pinned.newNode && <>Version {pinned.currentVersion} → </>}Version {pinned.targetVersion}</dd>
     </dl>
-    <h4>Current shared instructions</h4><p>{pinned.before || 'None'}</p>
+    {pinned.newNode ? <p>This node takes turns on events. Channel connections are configured separately.</p> : <><h4>Current shared instructions</h4><p>{pinned.before || 'None'}</p></>}
     <h4>New shared instructions</h4><p>{pinned.after || 'None'}</p>
     {hasSettings && <section aria-label="Catalog setting changes">
-      <h4>Changes from version {pinned.currentVersion} to version {pinned.targetVersion}</h4>
+      <h4>{pinned.newNode ? 'Catalog settings' : `Changes from version ${pinned.currentVersion} to version ${pinned.targetVersion}`}</h4>
       {details.loading && <p role="status">Loading reviewed settings…</p>}
       {details.error && <><ErrorBox error={details.error}/><Btn onClick={()=>void details.reload()}>Retry settings</Btn></>}
       {details.data?.map(change=><div key={change.field}>
@@ -1036,25 +1037,26 @@ function AgentAdoptionCard({sessionId, review, now, canConfirm, onDecide, onView
       </div>)}
       {pinned.effectiveReadOnly!==undefined && <p>Workspace after adoption · {pinned.effectiveReadOnly ? 'Read-only' : 'Writes subject to tool grants'}</p>}
     </section>}
-    {!!pinned.inputs?.length && <><h4>Required values supplied for this node</h4><dl>{pinned.inputs.map(input=><div key={input.name}><dt>{input.name}</dt><dd>{input.value}</dd></div>)}</dl></>}
+    {!!pinned.inputs?.length && <><h4>{pinned.newNode ? 'Parameter values for this node' : 'Required values supplied for this node'}</h4><dl>{pinned.inputs.map(input=><div key={input.name}><dt>{input.name}</dt><dd>{input.value}</dd></div>)}</dl></>}
     {!!pinned.missing?.length && <p role="status">Required values missing · {pinned.missing.join(', ')}. Supply them in a new adoption request.</p>}
     {pinned.grants && <CatalogGrantComparison grants={pinned.grants}/>}
+    {pinned.newNode && !pinned.grants && <p>This agent has no catalog tool grants.</p>}
     {!!pinned.removedParameters?.length && <>
       <h4>Parameters removed by this version</h4>
       <ul>{pinned.removedParameters.map(name => <li key={name}><code>{name}</code></li>)}</ul>
       <p>Adopting this version discards any values saved for these parameters on this node.</p>
     </>}
     {review.state === 'awaiting_confirmation' && <>
-      <p>The new workflow version preserves this node’s local instructions and values for parameters the agent still accepts.</p>
-      <ReviewDecisionControls expiresAt={review.expiresAt} now={now} canConfirm={canConfirm} confirmDisabled={!settingsReady || !!pinned.missing?.length} confirmLabel="Adopt agent version" onDecide={onDecide}/>
+      {!pinned.newNode && <p>The new workflow version preserves this node’s local instructions and values for parameters the agent still accepts.</p>}
+      <ReviewDecisionControls expiresAt={review.expiresAt} now={now} canConfirm={canConfirm} confirmDisabled={!settingsReady || !!pinned.missing?.length} confirmLabel={pinned.newNode ? "Add workflow node" : "Adopt agent version"} onDecide={onDecide}/>
     </>}
     {review.state === 'applying' && <p role="status">Adoption requested. Checking the stored pin…</p>}
     {review.state === 'conflict' && <p role="status">The workflow or catalog binding changed. Inspect the node before requesting another review.</p>}
     {review.state === 'unknown' && <p role="status">The adoption outcome is temporarily unknown. Inspect the workflow before trying again.</p>}
     {review.state === 'declined' && <p role="status">Proposal declined.</p>}
     {review.state === 'created' && <p role="status">Workflow version {review.resultVersion} saved with catalog version {pinned.targetVersion}.</p>}
-    <a id={anchor} href={`#/g/${encodeURIComponent(pinned.workflowId)}/canvas?sel=${encodeURIComponent('node:' + pinned.nodeId)}`}
-      onClick={() => onView(anchor)}>Open selected node</a>
+    <a id={anchor} href={`#/g/${encodeURIComponent(pinned.workflowId)}/canvas${selectNode ? '?sel=' + encodeURIComponent('node:' + pinned.nodeId) : ''}`}
+      onClick={() => onView(anchor)}>{selectNode ? 'Open selected node' : 'Open workflow'}</a>
   </section>;
 }
 

@@ -34,19 +34,40 @@ func (s *Server) reviewChatAdoption(ctx context.Context, actor Identity, session
 		out.Text, out.Retryable = "Could not read the workflow. Retry the saved request.", true
 		return out
 	}
-	node := source.Node(resolveChatControlNode(source, request.Node))
-	if node == nil || node.Agent == nil {
-		out.Text, out.Plan.Kind = "Which node with a pinned catalog agent should adopt this version?", chat.Clarify
-		return out
-	}
+	sourceDigest := installation.Digest(source)
+	adding := plan.Kind == chat.AddWorkflowAgent
 	catalog := agentcatalog.Manager{Store: s.Store}
-	agent, err := catalog.Get(ctx, node.Agent.ID)
+	var agent agentcatalog.Agent
+	var node *domain.Node
+	if adding {
+		if source.Node(request.Node) != nil {
+			out.Text, out.Plan.Kind = "That node ID is already in use. Choose a new node ID.", chat.Clarify
+			return out
+		}
+		agent, err = findChatCatalogAgent(ctx, catalog, request.Agent)
+		if errors.Is(err, storage.ErrNotFound) {
+			out.Text, out.Plan.Kind = "Which catalog agent should be added? Enter its ID or unique name.", chat.Clarify
+			return out
+		}
+		node = appendChatCatalogNode(source, request.Node, agent.ID)
+	} else {
+		node = source.Node(resolveChatControlNode(source, request.Node))
+		if node == nil || node.Agent == nil {
+			out.Text, out.Plan.Kind = "Which node with a pinned catalog agent should adopt this version?", chat.Clarify
+			return out
+		}
+		agent, err = catalog.Get(ctx, node.Agent.ID)
+		if errors.Is(err, storage.ErrNotFound) {
+			out.Text, out.Destination = "Inspect the node's catalog binding in Workflows before changing the pin.", "workflows"
+			return out
+		}
+	}
 	if err != nil {
-		out.Text, out.Destination = "Inspect the node's catalog binding in Workflows before changing the pin.", "workflows"
+		out.Text, out.Retryable = "Could not read the catalog agent. Retry the saved request.", true
 		return out
 	}
 	target, ok := selectChatAgentVersion(agent, request.Version)
-	current, available := catalogVersion(agent, node.Agent.Version)
+	current, available := priorChatAgentVersion(agent, node.Agent.Version, adding)
 	if !ok || !available {
 		out.Text, out.Plan.Kind = "Enter a saved version number for the node's catalog agent.", chat.Clarify
 		return out
@@ -61,9 +82,12 @@ func (s *Server) reviewChatAdoption(ctx context.Context, actor Identity, session
 		return out
 	}
 	removed := chat.RemovedCatalogParameters(current.Definition, target.Definition)
-	missing, err := chat.MissingCatalogInputs(*node.Agent, target.Definition.Parameters, request.Inputs)
+	missing, err := chatPinInputs(node.Agent, target, request.Inputs, adding)
 	if err != nil {
 		out.Text, out.Plan.Kind = "Supply values only for missing required parameters on this node.", chat.Clarify
+		if adding {
+			out.Text = "Supply values only for parameters declared by this agent version."
+		}
 		return out
 	}
 	var effectiveReadOnly *bool
@@ -73,7 +97,7 @@ func (s *Server) reviewChatAdoption(ctx context.Context, actor Identity, session
 	}
 	review, err := chat.NewAgentAdoptionReview(actor.chatOwner, sessionID, chat.AgentAdoption{
 		WorkflowID: source.Metadata.ID, NodeID: node.ID, WorkflowVersion: source.Metadata.Version,
-		WorkflowCreated: source.Metadata.CreatedAt, WorkflowDigest: installation.Digest(source),
+		WorkflowCreated: source.Metadata.CreatedAt, WorkflowDigest: sourceDigest, NewNode: adding,
 		AgentID: node.Agent.ID, CurrentVersion: current.Version, TargetVersion: target.Version,
 		AgentDigest: installation.Digest(target.Definition), CurrentAgentDigest: installation.Digest(current.Definition),
 		Before: current.Definition.Prompt, After: target.Definition.Prompt,
@@ -95,7 +119,29 @@ func (s *Server) reviewChatAdoption(ctx context.Context, actor Identity, session
 		return out
 	}
 	out.Text, out.Review = "Review the version change for this workflow node.", review
+	if adding {
+		out.Text = "Review the new event-driven node and its catalog permissions. Channel connections are configured separately."
+	}
 	return out
+}
+
+func appendChatCatalogNode(g *domain.Graph, id, agent string) *domain.Node {
+	g.Spec.Nodes = append(g.Spec.Nodes, domain.Node{ID: id, Agent: &domain.AgentBinding{ID: agent}, Loop: domain.LoopSpec{Mode: domain.LoopEvent}})
+	return &g.Spec.Nodes[len(g.Spec.Nodes)-1]
+}
+
+func priorChatAgentVersion(a agentcatalog.Agent, version int, newNode bool) (agentcatalog.Version, bool) {
+	if newNode {
+		return agentcatalog.Version{}, version == 0
+	}
+	return catalogVersion(a, version)
+}
+
+func chatPinInputs(binding *domain.AgentBinding, version agentcatalog.Version, inputs []chat.CatalogParameterInput, newNode bool) ([]string, error) {
+	if newNode {
+		return chat.NewNodeCatalogInputs(version.Definition.Parameters, inputs)
+	}
+	return chat.MissingCatalogInputs(*binding, version.Definition.Parameters, inputs)
 }
 
 func catalogVersion(agent agentcatalog.Agent, version int) (agentcatalog.Version, bool) {
@@ -164,8 +210,15 @@ func (s *Server) applyChatAdoption(ctx context.Context, actor Identity, sessionI
 	}
 	node := workflow.Node(p.NodeID)
 	if workflow.Metadata.Version != p.WorkflowVersion || record.Version != p.WorkflowVersion ||
-		!workflow.Metadata.CreatedAt.Equal(p.WorkflowCreated) || installation.Digest(workflow) != p.WorkflowDigest ||
-		node == nil || node.Agent == nil || node.Agent.ID != p.AgentID || node.Agent.Version != p.CurrentVersion {
+		!workflow.Metadata.CreatedAt.Equal(p.WorkflowCreated) || installation.Digest(workflow) != p.WorkflowDigest {
+		return finish(chat.ReviewConflict, 0)
+	}
+	if p.NewNode {
+		if node != nil {
+			return finish(chat.ReviewConflict, 0)
+		}
+		node = appendChatCatalogNode(workflow, p.NodeID, p.AgentID)
+	} else if node == nil || node.Agent == nil || node.Agent.ID != p.AgentID || node.Agent.Version != p.CurrentVersion {
 		return finish(chat.ReviewConflict, 0)
 	}
 	a, err := (agentcatalog.Manager{Store: s.Store}).Get(ctx, p.AgentID)
@@ -176,7 +229,7 @@ func (s *Server) applyChatAdoption(ctx context.Context, actor Identity, sessionI
 		return finish(chat.ReviewUnknown, 0)
 	}
 	newVersion, ok := catalogVersion(a, p.TargetVersion)
-	oldVersion, available := catalogVersion(a, p.CurrentVersion)
+	oldVersion, available := priorChatAgentVersion(a, p.CurrentVersion, p.NewNode)
 	if !ok || !available || installation.Digest(newVersion.Definition) != p.AgentDigest ||
 		!reflect.DeepEqual(chat.CompareCatalogGrants(oldVersion.Definition.Tools, newVersion.Definition.Tools), p.Grants) {
 		return finish(chat.ReviewConflict, 0)
@@ -192,7 +245,7 @@ func (s *Server) applyChatAdoption(ctx context.Context, actor Identity, sessionI
 	} else if installation.Digest(oldVersion.Definition) != p.CurrentAgentDigest {
 		return finish(chat.ReviewConflict, 0)
 	}
-	missing, err := chat.MissingCatalogInputs(*node.Agent, newVersion.Definition.Parameters, p.Inputs)
+	missing, err := chatPinInputs(node.Agent, newVersion, p.Inputs, p.NewNode)
 	if err != nil || len(missing) > 0 || len(p.Missing) > 0 {
 		return finish(chat.ReviewConflict, 0)
 	}
@@ -262,7 +315,7 @@ func (s *Server) chatAdoptionSettings(w http.ResponseWriter, r *http.Request) er
 	if err != nil {
 		return err
 	}
-	before, bok := catalogVersion(agent, p.CurrentVersion)
+	before, bok := priorChatAgentVersion(agent, p.CurrentVersion, p.NewNode)
 	after, aok := catalogVersion(agent, p.TargetVersion)
 	if !bok || !aok || installation.Digest(before.Definition) != p.CurrentAgentDigest || installation.Digest(after.Definition) != p.AgentDigest {
 		return storage.ErrConflict

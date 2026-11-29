@@ -62,3 +62,23 @@ func TestNodeSelectedGrantPublicationAndRequiredInputContracts(t *testing.T) {
 		t.Fatal("unrelated override accepted")
 	}
 }
+
+func TestNewCatalogNodeParameterInputs(t *testing.T) {
+	declaration := []domain.AgentParameter{{Name: "required", Required: true}, {Name: "optional", Default: "text"}}
+	missing, err := NewNodeCatalogInputs(declaration, []CatalogParameterInput{{Name: "optional", Value: "markdown"}})
+	if err != nil || strings.Join(missing, ",") != "required" {
+		t.Fatal(missing, err)
+	}
+	if _, err := NewNodeCatalogInputs(declaration, []CatalogParameterInput{{Name: "unrecognized", Value: "markdown"}}); !errors.Is(err, ErrInvalidPlan) {
+		t.Fatal(err)
+	}
+	for _, plan := range []string{
+		`{"kind":"workflow.add_agent","adoptWorkflow":"docs","adoptNode":"reader","adoptVersion":"1"}`,
+		`{"kind":"workflow.add_agent","adoptWorkflow":"docs","adoptNode":"Bad name","adoptVersion":"1","nodeCatalogAgent":"reviewer"}`,
+		`{"kind":"workflow.adopt_agent","adoptWorkflow":"docs","adoptNode":"reader","adoptVersion":"1","nodeCatalogAgent":"reviewer"}`,
+	} {
+		if _, err := decodePlan(plan); !errors.Is(err, ErrInvalidPlan) {
+			t.Fatal(plan, err)
+		}
+	}
+}

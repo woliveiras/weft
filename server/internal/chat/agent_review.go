@@ -255,11 +255,15 @@ func (r OperationReview) digest(owner, session string) (string, error) {
 			Approval                      *ApprovalDecision
 		}{owner, session, r.ID, DecideApproval, r.ExpiresAt, r.Approval}
 	case r.Adoption != nil:
+		operation := AdoptAgentVersion
+		if r.Adoption.NewNode {
+			operation = AddWorkflowAgent
+		}
 		payload = struct {
 			Owner, Session, ID, Operation string
 			ExpiresAt                     time.Time
 			Adoption                      *AgentAdoption
-		}{owner, session, r.ID, AdoptAgentVersion, r.ExpiresAt, r.Adoption}
+		}{owner, session, r.ID, operation, r.ExpiresAt, r.Adoption}
 	case r.Publication != nil:
 		payload = struct {
 			Owner, Session, ID, Operation string

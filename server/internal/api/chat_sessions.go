@@ -324,7 +324,7 @@ func (s *Server) dispatchChatPlan(ctx context.Context, actor Identity, sessionID
 		return s.reviewChatAgent(ctx, actor, sessionID, plan)
 	case chat.PublishAgent:
 		return s.reviewChatCatalogPublication(ctx, actor, sessionID, plan)
-	case chat.AdoptAgentVersion:
+	case chat.AdoptAgentVersion, chat.AddWorkflowAgent:
 		return s.reviewChatAdoption(ctx, actor, sessionID, plan)
 	case chat.CreateWorkflow:
 		return s.reviewChatWorkflow(ctx, actor, sessionID, plan)

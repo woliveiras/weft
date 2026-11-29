@@ -166,12 +166,25 @@ func validCatalogInputs(inputs []CatalogParameterInput) bool {
 // Accept supplied values only for required parameters the existing binding and
 // target declaration cannot already satisfy. Preserve all other local values.
 func MissingCatalogInputs(binding domain.AgentBinding, params []domain.AgentParameter, inputs []CatalogParameterInput) ([]string, error) {
+	return catalogInputs(binding, params, inputs, false)
+}
+
+// A new node can initialize any declared parameter. Existing pins retain their overrides.
+func NewNodeCatalogInputs(params []domain.AgentParameter, inputs []CatalogParameterInput) ([]string, error) {
+	return catalogInputs(domain.AgentBinding{}, params, inputs, true)
+}
+
+func catalogInputs(binding domain.AgentBinding, params []domain.AgentParameter, inputs []CatalogParameterInput, newNode bool) ([]string, error) {
 	supplied := make(map[string]bool, len(inputs))
 	for _, p := range inputs {
 		supplied[p.Name] = true
 	}
 	var missing []string
 	for _, p := range params {
+		if newNode && supplied[p.Name] {
+			delete(supplied, p.Name)
+			continue
+		}
 		value, found := binding.Parameters[p.Name]
 		if !found {
 			value = p.Default

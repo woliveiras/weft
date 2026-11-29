@@ -240,6 +240,11 @@ parameter values, local instructions and sibling nodes are preserved. A changed
 workflow revision requires a fresh review. Neither a queued message nor
 publication is evidence of application to any run.
 
+An administrator can add a catalog agent to an existing workflow by reviewing
+the new node ID, exact catalog version, permissions and node parameters. The
+node takes turns on events. Adding it preserves the workflow's existing channel
+connections and task entry points. Concurrent workflow edits require a fresh review.
+
 For a permission change on a node pinned to a catalog agent, an administrator
 first reviews the current and proposed tool grants and publishes a new catalog
 version. A second review identifies the workflow revision, node, old and new
