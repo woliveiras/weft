@@ -240,6 +240,13 @@ parameter values, local instructions and sibling nodes are preserved. A changed
 workflow revision requires a fresh review. Neither a queued message nor
 publication is evidence of application to any run.
 
+For a permission change on a node pinned to a catalog agent, an administrator
+first reviews the current and proposed tool grants and publishes a new catalog
+version. A second review identifies the workflow revision, node, old and new
+catalog versions and their grants. Only confirming that review changes the
+selected node. Other nodes keep their pins. Both confirmations check their
+respective revisions and return independent receipts.
+
 ### Control plane and trust boundaries
 
 Reuse the Go API's authentication/authorization, typed managers and domain
