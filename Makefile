@@ -50,6 +50,7 @@ review-approve: ## Sign a sensitive review for BASE..CANDIDATE in a maintainer t
 test: test-go test-web ## Run Go and web test suites
 
 test-pre-push: ## Check hook ref filtering and verify the outgoing commit using a Git fixture
+	python3 -B scripts/test_pre_push_pty.py
 	sh scripts/test-pre-push.sh
 
 test-go: ## Go unit + integration tests (memory/fs/sqlite; live brokers via WEFT_TEST_* env)

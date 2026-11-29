@@ -99,46 +99,39 @@ sign_fixture "$passing" "$sensitive" untrusted "$state/$passing.$sensitive.sig"
 expect_denied 'approval invalid' "$sensitive" "$passing"
 
 approve() (
+  expected_status=$1
+  shift
+  response=$1
+  shift
   export WEFT_REVIEW_SIGNING_KEY="$tmp/maintainer"
-  export WEFT_TEST_REVIEW="$root/.githooks/review" WEFT_TEST_BASE="$2" WEFT_TEST_CANDIDATE="$3"
-  # The child shell expands these variables inside its pseudo-terminal.
-  # shellcheck disable=SC2016
-  command='exec "$WEFT_TEST_REVIEW" approve "$WEFT_TEST_BASE" "$WEFT_TEST_CANDIDATE"'
-  : > "$tmp/approval-output"
-  send_response() {
-    attempts=0
-    until grep -Fq 'Approve the displayed commits? [y/N]' "$tmp/approval-output"; do
-      [ "$attempts" -lt 100 ] || return 1
-      attempts=$((attempts + 1))
-      sleep 0.05
-    done
-    printf '%b' "$1"
-  }
-  send_response "$1" | {
-    case "$(uname -s)" in
-      Linux) script -q -e -c "$command" /dev/null ;;
-      *) script -q /dev/null sh -c "$command" ;;
-    esac
-  } > "$tmp/approval-output" 2>&1
+  status=0
+  python3 "$root/scripts/pre_push_pty.py" "$response" \
+    "$root/.githooks/review" approve "$@" > "$tmp/approval-output" 2>&1 || status=$?
+  if [ "$status" -ne "$expected_status" ]; then
+    printf 'Approval case %s exited with status %s (expected %s)\n' \
+      "$response" "$status" "$expected_status" >&2
+    cat "$tmp/approval-output" >&2
+    exit 1
+  fi
 )
 
 expect_unapproved() {
   reason=$1
-  if approve "$2" "$passing" "$reverted"; then
-    echo "An interactive review was accepted despite $reason" >&2
+  approve 1 "$2" "$passing" "$reverted"
+  if ! grep -F "review: $reason" "$tmp/approval-output"; then
+    cat "$tmp/approval-output" >&2
     exit 1
   fi
-  grep -F "review: $reason" "$tmp/approval-output"
   test ! -e "$state/$passing.$reverted.sig"
 }
 
-for response in '\n' 'n\n' 'unexpected\n'; do
+for response in blank no invalid; do
   expect_unapproved 'approval declined' "$response"
 done
-expect_unapproved 'approval requires an interactive maintainer' '\004'
+expect_unapproved 'approval requires an interactive maintainer' eof
 
 # Sign through the interactive command and verify the result through pre-push.
-approve 'y\n' "$passing" "$sensitive"
+approve 0 yes "$passing" "$sensitive"
 grep -F "Base: $passing" "$tmp/approval-output"
 grep -F "Candidate: $sensitive" "$tmp/approval-output"
 grep -F "Approval recorded for $passing to $sensitive" "$tmp/approval-output"
@@ -147,7 +140,7 @@ cp "$state/$passing.$sensitive.sig" "$state/$passing.$reverted.sig"
 expect_denied 'approval invalid' "$reverted" "$passing"
 cp "$state/$passing.$sensitive.sig" "$state/$base.$sensitive.sig"
 expect_denied 'approval invalid' "$sensitive" "$base"
-approve 'Y\n' "$passing" "$reverted"
+approve 0 uppercase-yes "$passing" "$reverted"
 run_hook "$reverted" "$passing"
 
 printf 'fail\n' > result

@@ -8,7 +8,8 @@ merged into core — put them behind one of the extension interfaces instead
 ## Development setup
 
 Install Git, Make and OpenSSH `ssh-keygen` with SSH signature support. The
-pre-push tests also use `script` to provide a terminal for interactive approval.
+pre-push tests also use Python 3.9 or later to drive a pseudoterminal for
+interactive approval.
 Docker with Compose is required for the container workflow:
 Go runs in a container through `scripts/go.sh`, and Compose starts the full stack.
 Console tests use the Dockerfile's Node.js/pnpm toolchain. These targets
@@ -191,7 +192,8 @@ base and candidate arguments. The hook enforces the policy in that publisher.
 A local hook in an agent-writable clone is a local control.
 
 GitHub Actions runs `make check`, `make build` and `make test-e2e-smoke` after
-each push to `main`. It reports against the commit that arrived and keeps
+each push to `main`. The check and build jobs have a 30-minute limit each.
+GitHub Actions reports against the commit that arrived and keeps
 the Playwright report, failure screenshots and traces for seven days when
 produced. Both local and GitHub checks run without a minimum coverage
 percentage. The [web guide](web/README.md#browser-smoke) shows how to run
