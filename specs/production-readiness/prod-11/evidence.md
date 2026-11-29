@@ -1,5 +1,13 @@
 # PROD-11 verification notes
 
+## Interactive approval confirmation on 2026-11-28
+
+| Command or probe | Result |
+| --- | --- |
+| `make test-pre-push` on macOS and in Alpine Linux | Passed. The prompt displayed both full commit IDs. `y` and `Y` produced signatures accepted for the displayed pairs. Blank, negative, invalid and end-of-input responses produced no signature. The hook rejected signatures replayed with a different base or candidate. |
+| `make check build` | Passed in the working checkout, including all 903 web tests and the pre-push regression. |
+| `shellcheck .githooks/pre-push .githooks/review scripts/test-pre-push.sh` and `git diff --check` | Passed. |
+
 ## Outgoing review and approval verification on 2026-11-28
 
 | Command or probe | Result |
