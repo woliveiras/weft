@@ -7,7 +7,8 @@ merged into core — put them behind one of the extension interfaces instead
 
 ## Development setup
 
-Install Git, Make and OpenSSH `ssh-keygen` with SSH signature support.
+Install Git, Make and OpenSSH `ssh-keygen` with SSH signature support. The
+pre-push tests also use `script` to provide a terminal for interactive approval.
 Docker with Compose is required for the container workflow:
 Go runs in a container through `scripts/go.sh`, and Compose starts the full stack.
 Console tests use the Dockerfile's Node.js/pnpm toolchain. These targets
@@ -172,9 +173,11 @@ maintainer's publisher. Add an allowed-signers entry with principal
 `weft-maintainer` followed by the maintainer's dedicated SSH **public** signing
 key to `${XDG_CONFIG_HOME:-$HOME/.config}/weft/review_allowed_signers`.
 After reviewing the diff and the reported sensitive commits, run
-`make review-approve BASE=<base-sha> CANDIDATE=<candidate-sha>` with
-`WEFT_REVIEW_SIGNING_KEY` set to the signing key path. Enter the full candidate
-SHA at the prompt. The detached signature is saved under
+`make review-approve` with `WEFT_REVIEW_SIGNING_KEY` set to the signing key
+path. It defaults to `origin/main` and `HEAD`. You can pass `BASE` and
+`CANDIDATE` as Git refs or commit IDs. Check the full commit IDs shown and
+enter `y` at the `[y/N]` prompt to sign that exact pair. The detached signature
+is saved under
 `${XDG_STATE_HOME:-$HOME/.local/state}/weft/reviews`. If the base or candidate
 changes, review and sign the new pair. Ordinary changes run the automated
 checks without a signature.
@@ -226,8 +229,8 @@ flowchart TD
     Decision -->|No| Revise["Revise the changes and review the new candidate"]
     Revise --> Commit
     Decision -->|Yes| Approve["Run make review-approve for the reviewed pair"]
-    Approve --> Confirm["Enter the full candidate SHA and sign with the maintainer key"]
-    Confirm --> Signed{"Was the SHA confirmed and the signer verified?"}
+    Approve --> Confirm["Check both commit SHAs and answer y to sign the pair"]
+    Confirm --> Signed{"Was approval confirmed and the signer verified?"}
     Signed -->|No| Retry["Resolve the signing or confirmation error"]
     Retry --> Approve
     Signed -->|Yes| Stored["Store the verified signature outside the checkout"]

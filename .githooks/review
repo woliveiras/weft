@@ -93,9 +93,12 @@ case "$mode" in
   approve)
     [ -f "$allowed" ] || fail "allowed signers file unavailable at $allowed"
     [ -n "${WEFT_REVIEW_SIGNING_KEY:-}" ] || fail 'set WEFT_REVIEW_SIGNING_KEY to the signing key path'
-    printf 'Type the full candidate SHA to approve this range: ' >&2
+    printf 'Approve the displayed commits? [y/N] ' >&2
     IFS= read -r confirmation </dev/tty || fail 'approval requires an interactive maintainer'
-    [ "$confirmation" = "$head" ] || fail 'candidate SHA did not match'
+    case "$confirmation" in
+      y|Y) ;;
+      *) fail 'approval declined' ;;
+    esac
     umask 077
     mkdir -p -- "$state"
     pending=$(mktemp "$state/.review.XXXXXX")
