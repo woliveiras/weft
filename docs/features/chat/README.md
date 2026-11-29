@@ -192,13 +192,20 @@ to a workflow and running it are separate actions.
 A stale or expired review requires a new proposal. If a response is lost,
 return to the conversation to check the catalog receipt before trying again.
 
-## Publish shared agent instructions
+## Publish shared instructions or a tool permission
 
 As an administrator, name the catalog agent and describe the shared
 instruction change. Compare the complete current and proposed instructions
 and choose **Publish agent version**. The new version appears in Agents.
 Each workflow continues to use its own pinned version until it adopts a
 different one.
+
+To change a permission, name the agent, the tool and the change. For example,
+“Require per-call approval for filesystem.read on Permission reader.” Compare
+the current and proposed permissions, including paths, commands, hosts, SCM
+connections, approval and rate limits. Publishing makes the version available
+in the catalog. To use it, name the workflow, node and published version in a
+separate adoption request and confirm the permissions for that node.
 
 ## Adopt a catalog version in a workflow
 
@@ -209,7 +216,7 @@ selected node. Its remaining parameter values and local instructions stay in
 place. Declining preserves the current pin and all values.
 Later turns in the reusable workflow pick up the saved version at rollout.
 A task that already started keeps the workflow copied at admission. Use the
-workflow editor to review versions that change runtime, grants or other
+workflow editor to review versions that change runtime or other unsupported
 shared settings.
 
 ## Create a workflow using an existing agent

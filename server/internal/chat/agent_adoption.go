@@ -25,25 +25,26 @@ func (d AgentAdoptionDraft) valid() bool {
 }
 
 type AgentAdoption struct {
-	WorkflowID        string    `json:"workflowId"`
-	NodeID            string    `json:"nodeId"`
-	WorkflowVersion   int       `json:"workflowVersion"`
-	WorkflowCreated   time.Time `json:"workflowCreated"`
-	WorkflowDigest    string    `json:"workflowDigest"`
-	AgentID           string    `json:"agentId"`
-	CurrentVersion    int       `json:"currentVersion"`
-	TargetVersion     int       `json:"targetVersion"`
-	AgentDigest       string    `json:"agentDigest"`
-	Before            string    `json:"before"`
-	After             string    `json:"after"`
-	RemovedParameters []string  `json:"removedParameters,omitempty"`
+	WorkflowID        string              `json:"workflowId"`
+	NodeID            string              `json:"nodeId"`
+	WorkflowVersion   int                 `json:"workflowVersion"`
+	WorkflowCreated   time.Time           `json:"workflowCreated"`
+	WorkflowDigest    string              `json:"workflowDigest"`
+	AgentID           string              `json:"agentId"`
+	CurrentVersion    int                 `json:"currentVersion"`
+	TargetVersion     int                 `json:"targetVersion"`
+	AgentDigest       string              `json:"agentDigest"`
+	Before            string              `json:"before"`
+	After             string              `json:"after"`
+	Grants            *CatalogGrantReview `json:"grants,omitempty"`
+	RemovedParameters []string            `json:"removedParameters,omitempty"`
 }
 
 func NewAgentAdoptionReview(owner, session string, adoption AgentAdoption, now time.Time) (*OperationReview, error) {
 	if !shortLabel(adoption.WorkflowID) || !shortLabel(adoption.NodeID) || !shortLabel(adoption.AgentID) ||
 		adoption.WorkflowVersion < 1 || adoption.WorkflowCreated.IsZero() || adoption.WorkflowDigest == "" ||
 		adoption.CurrentVersion < 1 || adoption.TargetVersion < 1 || adoption.CurrentVersion == adoption.TargetVersion ||
-		adoption.AgentDigest == "" || !safeText(adoption.Before, 3000) || !safeText(adoption.After, 3000) {
+		!adoption.Grants.valid() || adoption.AgentDigest == "" || !safeText(adoption.Before, 3000) || !safeText(adoption.After, 3000) {
 		return nil, ErrInvalidPlan
 	}
 	for index, name := range adoption.RemovedParameters {

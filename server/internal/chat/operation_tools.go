@@ -23,6 +23,8 @@ type operationArgument struct {
 	values            []string
 	items             []operationArgument
 	maxItems          int
+	object            bool
+	stringList        bool
 }
 
 func optionalArgument(name, description string, values ...string) operationArgument {
@@ -49,6 +51,16 @@ var repositoryArguments = operationArgument{
 		optionalArgument("commit", "Full commit SHA only when explicitly supplied."),
 	},
 }
+
+var catalogGrantArgument = operationArgument{name: "grant", description: "Change one named tool permission. On edit, omitted fields retain their current settings. Send an empty list only to clear that scope.", object: true, items: []operationArgument{
+	requiredArgument("action", "Requested change.", "add", "edit", "remove"), requiredArgument("name", "Exact tool or capability pattern."),
+	{name: "paths", description: "Workspace path globs.", stringList: true},
+	{name: "commands", description: "Allowed commands.", stringList: true},
+	{name: "hosts", description: "Allowed host globs.", stringList: true},
+	{name: "repositories", description: "Allowed SCM connection IDs.", stringList: true},
+	optionalArgument("approval", "Change the per-call human approval requirement.", "required", "optional"),
+	optionalArgument("rateLimit", "Maximum invocations per minute as a decimal string; zero removes the rate limit."),
+}}
 
 // These tools produce plans only. The API resolves resources, checks the
 // authenticated caller's permissions and prepares any required review.
@@ -87,8 +99,8 @@ var operationTools = []operationTool{
 	nativeOperation("create_catalog_agent", CreateAgent, "Prepare a review for a new reusable catalog agent. Use a confirmation to decide the existing proposal, never to create another proposal.",
 		requiredArgument("agentId", "New agent ID using lowercase letters, digits and hyphens."), requiredArgument("agentName", "Display name for the new agent."),
 		requiredArgument("instructions", "Concise agent instructions supplied by the request.")),
-	nativeOperation("publish_agent_version", PublishAgent, "Prepare a review for publishing new shared catalog instructions. Existing workflow pins do not change. Ask which scope is intended if shared publication, workflow-local instructions or one-time guidance are ambiguous.",
-		requiredArgument("publishAgent", "The stated catalog agent ID or name."), requiredArgument("sharedInstructions", "Complete replacement text for the shared instructions.")),
+	nativeOperation("publish_agent_version", PublishAgent, "Review publication of shared catalog instructions or a single named tool permission. Supply exactly one of sharedInstructions and grant. Existing workflow pins do not change. Ask which scope is intended if shared publication, workflow-local instructions or one-time guidance are ambiguous.",
+		requiredArgument("publishAgent", "The stated catalog agent ID or name."), optionalArgument("sharedInstructions", "Complete replacement text for the shared instructions."), catalogGrantArgument),
 	nativeOperation("adopt_agent_version", AdoptAgentVersion, "Prepare a separate review to adopt an explicit catalog agent version on one workflow node. A catalog publication does not imply adoption. Ask if any target or version is missing.",
 		requiredArgument("adoptWorkflow", "The stated workflow ID or name."), requiredArgument("adoptNode", "The stated node ID or name."),
 		requiredArgument("adoptVersion", "Requested version as a decimal string, or latest only if explicitly requested.")),
@@ -152,7 +164,13 @@ func operationObjectSchema(arguments []operationArgument) map[string]any {
 		if len(arg.values) > 0 {
 			schema["enum"] = arg.values
 		}
-		if arg.items != nil {
+		if arg.stringList {
+			schema["type"] = "array"
+			schema["items"] = map[string]any{"type": "string"}
+		} else if arg.object {
+			schema = operationObjectSchema(arg.items)
+			schema["description"] = arg.description
+		} else if arg.items != nil {
 			schema["type"] = "array"
 			schema["items"] = operationObjectSchema(arg.items)
 			schema["minItems"], schema["maxItems"] = 1, arg.maxItems
@@ -228,6 +246,14 @@ func decodeOperationArguments(raw json.RawMessage, fields []operationArgument) (
 }
 
 func validOperationArgument(raw json.RawMessage, argument operationArgument) bool {
+	if argument.object {
+		_, err := decodeOperationArguments(raw, argument.items)
+		return err == nil
+	}
+	if argument.stringList {
+		var values []string
+		return json.Unmarshal(raw, &values) == nil && values != nil && safeGrantValues(values)
+	}
 	if argument.items == nil {
 		var value *string
 		return json.Unmarshal(raw, &value) == nil && value != nil && (len(argument.values) == 0 || slices.Contains(argument.values, *value))

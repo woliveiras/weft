@@ -144,6 +144,10 @@ func consoleFixtureResponse(request *llm.ChatRequest) (*llm.ChatResponse, error)
 		toolName, arguments = "control_workflow", `{"controlWorkflow":"chat-publication","controlNode":"reviewer","controlAction":"pause"}`
 	case "Prepare a retry of my failed documentation task.":
 		toolName, arguments = "retry_task", `{"task":"Failed documentation task fixture","title":"Retry documentation task"}`
+	case "Require per-call approval for filesystem.read on Permission reader.":
+		toolName, arguments = "publish_agent_version", `{"publishAgent":"permission-reader","grant":{"name":"filesystem.read","action":"edit","approval":"required"}}`
+	case "Adopt version 2 of Permission reader on reviewer in permission-review.":
+		toolName, arguments = "adopt_agent_version", `{"adoptWorkflow":"permission-review","adoptNode":"reviewer","adoptVersion":"2"}`
 	case "Publish new shared instructions for Publishing reader to check revised notes.":
 		toolName, arguments = "publish_agent_version", `{"publishAgent":"publishing-reader","sharedInstructions":"Check the revised notes.","title":"Publish shared reader instructions"}`
 	case "Adopt the latest version for the reader node in chat-pinned-reader.":

@@ -18,7 +18,7 @@ import { ChatConfigurationCard } from './ChatConfigurationCard';
 import { ChatManualLink } from './ChatManualLink';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, ApiError, errorMessage, MOCK } from '../api/client';
-import type { ChatAgentAdoptionReview, ChatApprovalReview, ChatCatalogPublicationReview, ChatMessage, ChatOperationReview,
+import type { ChatAgentAdoptionReview, ChatApprovalReview, ChatCatalogPublicationReview, ChatGrantReview, ChatMessage, ChatOperationReview,
   ChatSession, ChatSessionSummary, ChatTask, ChatTaskCancellationReview, ChatTaskDraftReview, ChatTaskStartReview, ChatWorkflowControlReview,
   ChatBudgetRaiseReview, ChatEnvironmentReview, ChatCorrectionReview, ChatTaskAuthorizationReview, ChatTaskRetryReview,
   ChatWorkflowScaleReview, ChatTriggerReview, ChatWorkflowEnvironmentReview } from '../api/chat';
@@ -961,19 +961,38 @@ function TaskRetryReviewCard({review, now, canConfirm, onDecide, onView}: {
   </section>;
 }
 
+function CatalogGrantComparison({grants}: {grants: ChatGrantReview}) {
+  return <>{([['Current tool permissions', grants.before], ['Proposed tool permissions', grants.after]] as const).map(([heading, list]) =>
+    <section key={heading} aria-label={heading}>
+      <h4>{heading}</h4>
+      {list.length === 0 ? <p>No tools granted.</p> : <ul>{list.map((grant, index) =>
+        <li key={index}><strong>{grant.name}</strong>
+          <dl>
+            <dt>Workspace paths</dt><dd>{grant.paths?.join(', ') || 'Unrestricted by this grant'}</dd>
+            <dt>Commands</dt><dd>{grant.commands?.join(', ') || 'Unrestricted by this grant'}</dd>
+            <dt>Hosts</dt><dd>{grant.hosts?.join(', ') || 'Unrestricted by this grant'}</dd>
+            <dt>SCM connections</dt><dd>{grant.repositories?.join(', ') || 'None'}</dd>
+            <dt>Per-call approval</dt><dd>{grant.requiresApproval ? 'Required' : 'Not required by this grant'}</dd>
+            <dt>Calls per minute</dt><dd>{grant.rateLimit || 'Unlimited by this grant'}</dd>
+          </dl>
+        </li>)}</ul>}
+    </section>)}</>;
+}
+
 function CatalogPublicationCard({review, now, canConfirm, onDecide, onView}: {
   review:ChatCatalogPublicationReview; now:number; canConfirm:boolean; onDecide:(decision:'confirm'|'decline')=>void; onView:(anchor:string)=>void;
 }) {
   const {publication} = review;
   const anchor = `chat-publication-${review.id}`;
-  return <section className="chat-agent-review" aria-label={`Publish shared instructions for ${publication.name}`}>
+  return <section className="chat-agent-review" aria-label={`Publish shared ${publication.grants ? 'permissions' : 'instructions'} for ${publication.name}`}>
     <h3>{publication.name}</h3>
     <dl>
       <dt>Catalog agent</dt><dd>{publication.id}</dd>
       <dt>Current version</dt><dd>{publication.previousVersion}</dd>
     </dl>
+    {publication.grants ? <CatalogGrantComparison grants={publication.grants}/> : <>
     <h4>Current shared instructions</h4><p>{publication.before || 'None'}</p>
-    <h4>Proposed shared instructions</h4><p>{publication.after}</p>
+    <h4>Proposed shared instructions</h4><p>{publication.after}</p></>}
     {review.state === 'awaiting_confirmation' && <>
       <p>This publishes a new version in Agents. Each workflow adopts the version separately.</p>
       <ReviewDecisionControls expiresAt={review.expiresAt} now={now} canConfirm={canConfirm} confirmLabel="Publish agent version" onDecide={onDecide}/>
@@ -1000,6 +1019,7 @@ function AgentAdoptionCard({review, now, canConfirm, onDecide, onView}: {
     </dl>
     <h4>Current shared instructions</h4><p>{pinned.before || 'None'}</p>
     <h4>New shared instructions</h4><p>{pinned.after || 'None'}</p>
+    {pinned.grants && <CatalogGrantComparison grants={pinned.grants}/>}
     {!!pinned.removedParameters?.length && <>
       <h4>Parameters removed by this version</h4>
       <ul>{pinned.removedParameters.map(name => <li key={name}><code>{name}</code></li>)}</ul>

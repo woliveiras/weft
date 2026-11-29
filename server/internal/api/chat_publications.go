@@ -23,7 +23,7 @@ func (s *Server) reviewChatCatalogPublication(ctx context.Context, actor Identit
 	manager := agentcatalog.Manager{Store: s.Store}
 	item, err := findChatCatalogAgent(ctx, manager, draft.Agent)
 	if errors.Is(err, storage.ErrNotFound) {
-		out.Text, out.Plan.Kind = "Which reusable catalog agent should receive these shared instructions? Enter its ID or unique catalog name.", chat.Clarify
+		out.Text, out.Plan.Kind = "Which reusable catalog agent should receive the shared change? Enter its ID or unique catalog name.", chat.Clarify
 		return out
 	}
 	if err != nil {
@@ -31,27 +31,41 @@ func (s *Server) reviewChatCatalogPublication(ctx context.Context, actor Identit
 		return out
 	}
 	current := item.Versions[len(item.Versions)-1]
-	if current.Definition.Prompt == draft.Instructions {
-		out.Text = "These shared instructions are already in the latest catalog version."
-		return out
+	next := current.Definition
+	var grants *chat.CatalogGrantReview
+	if draft.Grant != nil {
+		next.Tools, err = draft.Grant.Apply(current.Definition.Tools)
+		if err != nil {
+			out.Text = "Select a unique existing permission to edit or remove, or a new name to add."
+			return out
+		}
+		grants = chat.CompareCatalogGrants(current.Definition.Tools, next.Tools)
+		if grants == nil {
+			out.Text = "The catalog already has these permission settings."
+			return out
+		}
+	} else {
+		if current.Definition.Prompt == draft.Instructions {
+			out.Text = "These shared instructions are already in the latest catalog version."
+			return out
+		}
+		next.Prompt = draft.Instructions
 	}
 	publication := chat.CatalogPublication{
 		ID: item.ID, Name: current.Definition.Name, PreviousVersion: current.Version, Revision: item.Revision,
-		DefinitionDigest: installation.Digest(current.Definition), Before: current.Definition.Prompt, After: draft.Instructions,
+		DefinitionDigest: installation.Digest(current.Definition), Before: current.Definition.Prompt, After: next.Prompt, Grants: grants,
 	}
 	out.Review, err = chat.NewCatalogPublicationReview(actor.chatOwner, sessionID, publication, time.Now())
 	if err != nil {
-		out.Text, out.Destination = "The complete shared instructions cannot be safely reviewed here. Open Agents to review them.", "agents"
+		out.Text, out.Destination = "Open Agents to review the complete shared change.", "agents"
 		return out
 	}
-	next := current.Definition
-	next.Prompt = draft.Instructions
 	checked := next
 	if err := s.validateAgentDefinition(ctx, &checked); err != nil || !reflect.DeepEqual(next, checked) {
-		out.Text, out.Destination, out.Review = "These instructions do not validate with the saved catalog settings. Inspect the agent in Agents.", "agents", nil
+		out.Text, out.Destination, out.Review = "This change does not validate with the saved catalog settings. Inspect the agent in Agents.", "agents", nil
 		return out
 	}
-	out.Text = "Review these shared instructions before publishing a catalog version. Workflows can adopt it separately."
+	out.Text = "Review the proposed change before publishing a catalog version. Workflows can adopt it separately."
 	return out
 }
 
@@ -75,7 +89,14 @@ func (s *Server) applyChatCatalogPublication(ctx context.Context, actor Identity
 		return finish(chat.ReviewConflict, 0)
 	}
 	next := old.Definition
-	next.Prompt = p.After
+	if p.Grants != nil {
+		if chat.CompareCatalogGrants(old.Definition.Tools, p.Grants.Before) != nil {
+			return finish(chat.ReviewConflict, 0)
+		}
+		next.Tools = p.Grants.After
+	} else {
+		next.Prompt = p.After
+	}
 	checked := next
 	if err := s.validateAgentDefinition(ctx, &checked); err != nil || !reflect.DeepEqual(next, checked) {
 		return finish(chat.ReviewConflict, 0)

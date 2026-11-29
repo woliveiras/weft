@@ -1,3 +1,4 @@
+import type { ToolGrant } from './types';
 import type { AuthorizationMode, TaskAuthorization, TaskRepository } from './tasks';
 
 export interface ChatTask {
@@ -189,14 +190,19 @@ export interface ChatTaskRetryReview extends ChatReviewState {
   taskRetry: {id: string; title: string; revision: number; workflowId: string; workflowVersion: number; repositoryCount: number};
 }
 
+export interface ChatGrantReview {
+  before: ToolGrant[];
+  after: ToolGrant[];
+}
+
 export interface ChatCatalogPublicationReview extends ChatReviewState {
-  publication: {id: string; name: string; previousVersion: number; revision: number; before: string; after: string};
+  publication: {id: string; name: string; previousVersion: number; revision: number; before: string; after: string; grants?: ChatGrantReview};
 }
 
 export interface ChatAgentAdoptionReview extends ChatReviewState {
   adoption: {
     workflowId: string; nodeId: string; workflowVersion: number; agentId: string;
-    currentVersion: number; targetVersion: number; before: string; after: string; removedParameters?: string[];
+    currentVersion: number; targetVersion: number; before: string; after: string; removedParameters?: string[]; grants?: ChatGrantReview;
   };
 }
 

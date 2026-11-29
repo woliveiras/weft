@@ -822,6 +822,50 @@ test('publishes and separately adopts a reviewed catalog version on one workflow
 
 });
 
+test('reviews a shared tool permission before publishing and again before adopting it on one node', async ({page,request}) => {
+  await selectFixtureModel(request);
+  const name = 'permission-reader';
+  const original = {name:'filesystem.read',paths:['docs/**'],rateLimit:4};
+  const initial = await request.post('/api/v1/agents',{headers,data:{id:name,definition:{
+    name:'Permission reader',prompt:'Inspect release notes.',model:{provider:'e2e',name:'fixture'},
+    runtime:{kind:'native'},tools:[original,{name:'git.read'}],
+  }}});
+  expect(initial.status()).toBe(201);
+  const graphPath = '/api/v1/graphs/permission-review';
+  const graph = await request.post('/api/v1/graphs',{headers,data:{metadata:{id:'permission-review'},spec:{
+    nodes:['reviewer','sibling'].map(id=>({id,agent:{id:name,version:1},localInstructions:'Keep local notes.'})),
+  }}});
+  expect(graph.status()).toBe(201);
+  const nodes = async () => ((await (await request.get(graphPath,{headers})).json()) as GraphSummary).graph.spec.nodes;
+  await page.addInitScript(()=>localStorage.setItem('weftToken','e2e-admin-token'));
+  await page.goto('/');
+  await send(page,'Require per-call approval for filesystem.read on Permission reader.');
+  const publication = page.getByRole('region',{name:'Publish shared permissions for Permission reader'});
+  const checkScopes = async (card: typeof publication) => {
+    const before = card.getByRole('region',{name:'Current tool permissions'}).getByRole('listitem').filter({hasText:'filesystem.read'});
+    const after = card.getByRole('region',{name:'Proposed tool permissions'}).getByRole('listitem').filter({hasText:'filesystem.read'});
+    await expect(before.getByText('Not required by this grant',{exact:true})).toBeVisible();
+    await expect(after.getByText('Required',{exact:true})).toBeVisible();
+    await expect(after.getByText('docs/**',{exact:true})).toBeVisible();
+    await expect(after.getByText('4',{exact:true})).toBeVisible();
+  };
+  await checkScopes(publication);
+  await publication.getByRole('button',{name:'Publish agent version'}).click();
+  await expect(publication.getByText('Catalog version 2 published.')).toBeVisible();
+  expect((await nodes()).map(n=>n.agent?.version)).toEqual([1,1]);
+  await send(page,'Adopt version 2 of Permission reader on reviewer in permission-review.');
+  const adoption = page.getByRole('region',{name:'Adopt agent version for permission-review / reviewer'});
+  await page.reload();
+  await checkScopes(adoption);
+  expect((await nodes()).map(n=>n.agent?.version)).toEqual([1,1]);
+  await adoption.getByRole('button',{name:'Adopt agent version',exact:true}).click();
+  await expect(adoption.getByText('Workflow version 2 saved with catalog version 2.')).toBeVisible();
+  const [selected,sibling] = await nodes();
+  expect(selected).toMatchObject({agent:{id:name,version:2},tools:[{...original,requiresApproval:true},{name:'git.read'}],localInstructions:'Keep local notes.'});
+  expect(sibling.agent?.version).toBe(1);
+  expect(sibling.tools).toEqual([original,{name:'git.read'}]);
+});
+
 test('a delayed first response never reopens that chat over a second session', async ({page,request}) => {
   await selectFixtureModel(request);
   await page.addInitScript(() => localStorage.setItem('weftToken', 'e2e-operator-token'));

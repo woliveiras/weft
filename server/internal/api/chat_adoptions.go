@@ -56,17 +56,17 @@ func (s *Server) reviewChatAdoption(ctx context.Context, actor Identity, session
 	}
 	removed, compatible := adoptionParameterRemovals(current.Definition, target.Definition)
 	if !compatible {
-		out.Text, out.Destination = "These versions also differ in runtime, grants or other shared settings. Review their full effect in Workflows.", "workflows"
+		out.Text, out.Destination = "These versions also differ in runtime or other shared settings. Review their full effect in Workflows.", "workflows"
 		return out
 	}
 	review, err := chat.NewAgentAdoptionReview(actor.chatOwner, sessionID, chat.AgentAdoption{
 		WorkflowID: source.Metadata.ID, NodeID: node.ID, WorkflowVersion: source.Metadata.Version,
 		WorkflowCreated: source.Metadata.CreatedAt, WorkflowDigest: installation.Digest(source),
 		AgentID: node.Agent.ID, CurrentVersion: current.Version, TargetVersion: target.Version,
-		RemovedParameters: removed, AgentDigest: installation.Digest(target.Definition), Before: current.Definition.Prompt, After: target.Definition.Prompt,
+		Grants: chat.CompareCatalogGrants(current.Definition.Tools, target.Definition.Tools), RemovedParameters: removed, AgentDigest: installation.Digest(target.Definition), Before: current.Definition.Prompt, After: target.Definition.Prompt,
 	}, time.Now())
 	if err != nil {
-		out.Text, out.Destination = "The full instructions cannot be safely reviewed here. Compare the catalog versions in Workflows.", "workflows"
+		out.Text, out.Destination = "The complete change cannot be safely reviewed here. Compare the catalog versions in Workflows.", "workflows"
 		return out
 	}
 	applyCatalogPin(node.Agent, target.Version, removed)
@@ -85,9 +85,11 @@ func catalogVersion(agent agentcatalog.Agent, version int) (agentcatalog.Version
 	return agent.Versions[version-1], true
 }
 
-// Only instruction changes and explicit removals fit this review card.
+// Instructions and grants have their own before/after review. Every other
+// shared setting must match, apart from explicit parameter removals.
 func adoptionParameterRemovals(current, target domain.AgentDefinition) ([]string, bool) {
 	current.Prompt, target.Prompt = "", ""
+	current.Tools, target.Tools = nil, nil
 	oldParams, newParams := current.Parameters, target.Parameters
 	current.Parameters, target.Parameters = nil, nil
 	if !reflect.DeepEqual(current, target) {
@@ -151,7 +153,7 @@ func (s *Server) applyChatAdoption(ctx context.Context, actor Identity, sessionI
 	oldVersion, available := catalogVersion(a, p.CurrentVersion)
 	removed, compatible := adoptionParameterRemovals(oldVersion.Definition, newVersion.Definition)
 	if !ok || !available || installation.Digest(newVersion.Definition) != p.AgentDigest ||
-		!compatible || !slices.Equal(removed, p.RemovedParameters) {
+		!compatible || !reflect.DeepEqual(chat.CompareCatalogGrants(oldVersion.Definition.Tools, newVersion.Definition.Tools), p.Grants) || !slices.Equal(removed, p.RemovedParameters) {
 		return finish(chat.ReviewConflict, 0)
 	}
 	applyCatalogPin(node.Agent, p.TargetVersion, removed)

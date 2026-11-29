@@ -3861,6 +3861,23 @@ components:
                 workflowId: {type: string}
                 workflowVersion: {type: integer, minimum: 1}
                 repositoryCount: {type: integer, minimum: 0}
+    ChatCatalogGrantReview:
+      type: object
+      required: [before, after]
+      properties:
+        before: {type: array, items: {$ref: "#/components/schemas/ChatCatalogGrant"}}
+        after: {type: array, items: {$ref: "#/components/schemas/ChatCatalogGrant"}}
+    ChatCatalogGrant:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string}
+        paths: {type: array, items: {type: string}}
+        hosts: {type: array, items: {type: string}}
+        commands: {type: array, items: {type: string}}
+        repositories: {type: array, items: {type: string}}
+        requiresApproval: {type: boolean}
+        rateLimit: {type: integer, minimum: 0}
     ChatCatalogPublicationReview:
       allOf:
         - {$ref: "#/components/schemas/ChatReviewState"}
@@ -3878,6 +3895,7 @@ components:
                 definitionDigest: {type: string, pattern: '^[0-9a-f]{64}$'}
                 before: {type: string}
                 after: {type: string}
+                grants: {$ref: "#/components/schemas/ChatCatalogGrantReview"}
     ChatAgentAdoptionReview:
       allOf:
         - {$ref: "#/components/schemas/ChatReviewState"}
@@ -3899,6 +3917,7 @@ components:
                 agentDigest: {type: string, pattern: '^[0-9a-f]{64}$'}
                 before: {type: string}
                 after: {type: string}
+                grants: {$ref: "#/components/schemas/ChatCatalogGrantReview"}
                 removedParameters:
                   type: array
                   uniqueItems: true
