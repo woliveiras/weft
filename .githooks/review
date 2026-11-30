@@ -56,9 +56,10 @@ history=$(git -c core.quotePath=true log --format='%H' --full-history -m \
   --name-status --no-renames "$range" -- "$@")
 
 printf 'Base: %s\nCandidate: %s\nOutgoing commits:\n' "$base" "$head"
-git log --format='%H' "$range" --
+# Keep the terminal available for the approval prompt even with a configured pager.
+git --no-pager log --format='%H' "$range" --
 printf 'Net file changes:\n'
-git -c core.quotePath=true diff --name-status --no-renames "$old_tree" "$head" --
+git --no-pager -c core.quotePath=true diff --name-status --no-renames "$old_tree" "$head" --
 if [ -z "$net$history" ]; then
   printf 'Manual approval: not required\n'
   exit 0

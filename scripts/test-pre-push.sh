@@ -98,12 +98,24 @@ state="$XDG_STATE_HOME/weft/reviews"
 sign_fixture "$passing" "$sensitive" untrusted "$state/$passing.$sensitive.sig"
 expect_denied 'approval invalid' "$sensitive" "$passing"
 
+# Reproduce a Git pager waiting for Enter while the review owns the terminal.
+git config --local pager.log true
+git config --local pager.diff true
+cat > "$tmp/pager" <<'EOF'
+printf 'test pager is waiting for Enter\n' >&2
+IFS= read -r line </dev/tty || exit 1
+cat
+EOF
+
 approve() (
   expected_status=$1
   shift
   response=$1
   shift
   export WEFT_REVIEW_SIGNING_KEY="$tmp/maintainer"
+  # Git expands the fixture path in the shell that starts the pager.
+  # shellcheck disable=SC2016
+  export WEFT_TEST_PAGER="$tmp/pager" GIT_PAGER='sh "$WEFT_TEST_PAGER"'
   status=0
   python3 "$root/scripts/pre_push_pty.py" "$response" \
     "$root/.githooks/review" approve "$@" > "$tmp/approval-output" 2>&1 || status=$?
@@ -134,6 +146,10 @@ expect_unapproved 'approval requires an interactive maintainer' eof
 approve 0 yes "$passing" "$sensitive"
 grep -F "Base: $passing" "$tmp/approval-output"
 grep -F "Candidate: $sensitive" "$tmp/approval-output"
+tr -d '\r' < "$tmp/approval-output" |
+  sed -n '/^Outgoing commits:/,/^Manual approval:/p' > "$tmp/approval-report"
+grep -Fx "$sensitive" "$tmp/approval-report"
+grep -Fx "$(printf 'A\tAGENTS.md')" "$tmp/approval-report"
 grep -F "Approval recorded for $passing to $sensitive" "$tmp/approval-output"
 run_hook "$sensitive" "$passing"
 cp "$state/$passing.$sensitive.sig" "$state/$passing.$reverted.sig"
