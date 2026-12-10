@@ -61,7 +61,7 @@ executed:
 ## History
 
 - 2026-10-17 to 2026-10-19. The delivery increments added exact gateway grants, bounded lifecycle and history, explicit stateless transport, argument rules and reviewed native stdio.
-- 2026-12-10. AC-004 made explicit the existing rule that local stdio connections are limited to the native installation. Behavior is unchanged; the matrix lists the existing checks and the two gates without a direct test.
+- 2026-12-10. AC-004 made explicit the existing rule that local stdio connections are limited to the native installation. Behavior is unchanged. Tests were added for the declarative, invocation and configuration gates.
 - 2026-11-11. PROD-11 reproduced the [MCP authentication browser failure](../../../web/e2e/mcp.spec.ts#L18). The scenario expected generic discovery copy where the contract requires HTTP 401 guidance. With maintainer approval, the scenario now checks that guidance, the unavailable connection and the empty catalogue. [Verification](../../production-readiness/prod-11/evidence.md#mcp-browser-baseline-and-review).
 
 ## Reconciliation

@@ -140,3 +140,43 @@ func TestLocalProcessQuotaAndDisableIntegration(t *testing.T) {
 		t.Fatal("disabled process accepted", err)
 	}
 }
+
+func TestLocalProcessPreviewRequiresNativeInstallation(t *testing.T) {
+	m := testManager(t)
+	in := localInput(t)
+	if err := m.Preview(t.Context(), in); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "native installation") {
+		t.Fatal("declarative preview accepted a local process on a server installation", err)
+	}
+	m.AllowLocalProcesses = true
+	if err := m.Preview(t.Context(), in); err != nil {
+		t.Fatal("native preview rejected a valid local process", err)
+	}
+}
+
+func TestLocalProcessInvocationRefusedOutsideNativeInstallation(t *testing.T) {
+	m := testManager(t)
+	m.AllowLocalProcesses = true
+	in := localInput(t)
+	if _, err := m.Put(t.Context(), in, 0, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := m.Refresh(t.Context(), in.ID, "admin"); err != nil || v.Status != "ready" {
+		t.Fatal(v, err)
+	}
+	audit := &auditLog{}
+	gw := tools.NewGateway(tools.NewRegistry(), nil, audit)
+	gw.ResolveTool = m.Resolve
+	p := &tools.Principal{GraphID: "g", NodeID: "worker", ExecutionID: "e", Grants: []domain.ToolGrant{{Name: "mcp.local.inspect"}}}
+	if res, err := gw.Invoke(t.Context(), p, "mcp.local.inspect", []byte(`{}`)); err != nil || !strings.Contains(res.Content, "fixture result") {
+		t.Fatal("native call", res, err)
+	}
+	// The same stored connection, read by a server installation.
+	m.AllowLocalProcesses = false
+	res, err := gw.Invoke(t.Context(), p, "mcp.local.inspect", []byte(`{}`))
+	if !errors.Is(err, tools.ErrDenied) || res != nil {
+		t.Fatal("local process invoked on a server installation", res, err)
+	}
+	if !strings.Contains(err.Error(), "local MCP process unavailable") {
+		t.Fatal("refusal does not name the local process gate", err)
+	}
+}
