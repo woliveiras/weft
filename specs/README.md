@@ -20,7 +20,7 @@ sequences. IDs and slugs remain stable after assignment.
 | `product-and-tasks` | `TASK-001`–`TASK-013` | Release contracts, console navigation, graph editing, Activity, prompt tasks, consent, admission, registered projects, guided journeys, multi-repository tasks, failed-task recovery, the conversational console and contextual chat action pills |
 | `workspaces-and-environments` | `ENV-001`–`ENV-010` | Repository imports, workspace review, journal, human review, Docker isolation, capacity, definitions, build/reuse, network policy and Kubernetes replica sandboxes |
 | `providers-and-integrations` | `INT-001`–`INT-009` | Built-in inference plugins, adapters, external plugins, budgets, MCP invocation, MCP OAuth, vendor profiles, hosting, and portable issue/SCM integrations |
-| `runtime-and-delivery` | `RUN-001`–`RUN-010` | Steering, delegation, native coding, evaluation, SCM, issue triggers, issue readiness, context usage, manual dependency security, and Eino runtime migration |
+| `runtime-and-delivery` | `RUN-001`–`RUN-011` | Steering, delegation, native coding, evaluation, SCM, issue triggers, issue readiness, context usage, manual dependency security, Eino runtime migration, and versioned agent artifacts |
 | `installation-and-operations` | `OPS-001`–`OPS-003` | Compose, standalone and declarative installations |
 
 Keep existing specification IDs and paths. Use `implemented`, `in-progress`,
@@ -122,6 +122,7 @@ The [historical source map](./historical-source-map.md) records the migration of
 
 - [RUN-008 — Agent Context Usage Breakdown](./runtime-and-delivery/agent-context-usage/spec.md) — `planned`, pending maintainer review. Show how each native agent's context window is spent, by category, for every model call.
 - [RUN-009 — Manual Dependency Security Remediation](./runtime-and-delivery/manual-dependency-security-remediation/spec.md) — `in-progress`. Read scoped alerts and manually prepare a bounded, verified dependency security PR.
+- [RUN-011 — Versioned Agent Artifacts](./runtime-and-delivery/versioned-agent-artifacts/spec.md) — `planned`, pending maintainer review. Let agents publish non-code results as versioned artifacts with provenance, optional review and freshness, through the tool gateway. [Behavior matrix](./runtime-and-delivery/versioned-agent-artifacts/matrix.md).
 
 ## Installation and operations
 
