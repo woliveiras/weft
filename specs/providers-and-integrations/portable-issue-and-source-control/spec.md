@@ -333,6 +333,8 @@ its own commit. A completed batch does not qualify the remaining capability.
   their applicable authorization.
 - Authenticated external Jira/Git/PR webhooks, generic CI execution, GitLab
   implementation, agent-side credential access or automatic permission expansion.
+  Design constraints for the deferred webhook intake are recorded in
+  [RUN-006](../../runtime-and-delivery/issue-references-and-polling-triggers/spec.md#deferred-authenticated-webhook-intake).
 - Automatic equivalence between board columns, statuses, status categories and
   transitions; editing a company's Jira workflow to fit Weft's vocabulary.
 

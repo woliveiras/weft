@@ -322,7 +322,9 @@ spec-derived oracles for implementation.
 ## Explicit exclusions
 
 - Manually created tasks, direct issue references and other non-polling
-  entry points. Authenticated tracker webhooks remain deferred under RUN-006.
+  entry points. Authenticated tracker webhooks remain deferred under RUN-006;
+  its recorded constraints make a delivery wake a poll, so this readiness
+  policy would still apply.
 - Repository checkout, discovery of repository guidance, environment
   preparation, execution, code verification and SCM delivery during
   readiness. Repository guidance remains governed by REPO-GUIDANCE after

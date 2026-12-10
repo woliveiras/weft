@@ -201,7 +201,7 @@ items can progress in parallel, subject to the dependencies below.
 - [Human review](./workspaces-and-environments/durable-human-review-and-protected-previews/spec.md) —
   Native preview supervision and automatic PR/CI review adapters remain deferred.
 - [Issue triggers](./runtime-and-delivery/issue-references-and-polling-triggers/spec.md) —
-  Authenticated webhooks remain deferred.
+  Authenticated webhooks remain deferred; their design constraints are recorded.
 - [External provider plugins](./providers-and-integrations/out-of-process-provider-plugins/spec.md) —
   The maintainer deferred PROV-06 on 2026-11-11 due to third-party code risk.
 - [Console navigation](./product-and-tasks/console-navigation-and-configuration/spec.md#history) —
