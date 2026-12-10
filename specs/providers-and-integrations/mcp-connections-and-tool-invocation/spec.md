@@ -19,6 +19,12 @@ Register MCP endpoints and enforce exact, scoped tool authorization through the 
 ## Behavior and invariants
 
 - Admins review revisioned HTTP or explicitly configured native stdio connections. Unsupported transport, unavailable endpoints and stale catalogues report actionable failures. A disabled connection can be reviewed for removal without reusing its identity.
+- Local stdio connections exist only in the native installation started with
+  `weftd --local`. Docker, Compose, Kubernetes and other server or cloud
+  installations support only remote MCP over Streamable HTTP with HTTPS. Only
+  the native launcher enables local processes; no YAML, environment variable,
+  API field or graph setting can turn them on. Servers that only speak stdio
+  wait for managed MCP hosting (INT-008).
 
 ## Acceptance criteria
 
@@ -34,6 +40,20 @@ Every tool call requires an exact current grant and applicable approval. Connect
 
 Connection quotas are shared across callers. Bounded history records approval, result and error with redacted output; authentication, scope and quota failures are distinguishable without replaying mutations.
 
+### AC-004 — Local stdio only in the native installation
+
+Outside the native installation, a connection that declares a local process is
+rejected everywhere it can enter or run. The request fails with an error
+saying local processes require the native installation, and nothing is
+executed:
+
+- creating or editing a connection through the API or console;
+- planning or applying installation YAML, including a YAML file exported from
+  a native installation;
+- discovery or refresh of a connection already stored (for example from a
+  restored native backup);
+- a tool call through the gateway, which is refused as a denial.
+
 ## Explicit exclusions
 
 - Vendor live assurance is INT-007 and PROD-14. Managed server launching is INT-008.
@@ -41,6 +61,7 @@ Connection quotas are shared across callers. Bounded history records approval, r
 ## History
 
 - 2026-10-17 to 2026-10-19. The delivery increments added exact gateway grants, bounded lifecycle and history, explicit stateless transport, argument rules and reviewed native stdio.
+- 2026-12-10. AC-004 made explicit the existing rule that local stdio connections are limited to the native installation. Behavior is unchanged; the matrix lists the existing checks and the two gates without a direct test.
 - 2026-11-11. PROD-11 reproduced the [MCP authentication browser failure](../../../web/e2e/mcp.spec.ts#L18). The scenario expected generic discovery copy where the contract requires HTTP 401 guidance. With maintainer approval, the scenario now checks that guidance, the unavailable connection and the empty catalogue. [Verification](../../production-readiness/prod-11/evidence.md#mcp-browser-baseline-and-review).
 
 ## Reconciliation
