@@ -21,7 +21,7 @@ sequences. IDs and slugs remain stable after assignment.
 | `workspaces-and-environments` | `ENV-001`–`ENV-010` | Repository imports, workspace review, journal, human review, Docker isolation, capacity, definitions, build/reuse, network policy and Kubernetes replica sandboxes |
 | `providers-and-integrations` | `INT-001`–`INT-009` | Built-in inference plugins, adapters, external plugins, budgets, MCP invocation, MCP OAuth, vendor profiles, hosting, and portable issue/SCM integrations |
 | `runtime-and-delivery` | `RUN-001`–`RUN-012` | Steering, delegation, native coding, evaluation, SCM, issue triggers, issue readiness, context usage, manual dependency security, Eino runtime migration, versioned agent artifacts, and turn progress guards |
-| `installation-and-operations` | `OPS-001`–`OPS-003` | Compose, standalone and declarative installations |
+| `installation-and-operations` | `OPS-001`–`OPS-004` | Compose, standalone and declarative installations, and the factory health report |
 
 Keep existing specification IDs and paths. Use `implemented`, `in-progress`,
 `planned`, `deferred` or `superseded` to describe capability status in the
@@ -135,6 +135,10 @@ The [historical source map](./historical-source-map.md) records the migration of
 
 - [OPS-001 — Compose Installation and Operations](./installation-and-operations/compose-installation-and-operations/spec.md) — `in-progress`. Operate the local Compose installation through documented bootstrap, health and maintenance boundaries.
 - [OPS-002 — Standalone Installation and Recovery](./installation-and-operations/standalone-installation-and-recovery/spec.md) — `in-progress`. Package the native profile, preserve offline data and qualify installation lifecycle on each supported platform.
+
+### Planned
+
+- [OPS-004 — Factory Health Report](./installation-and-operations/factory-health-report/spec.md) — `planned`; D-01 to D-03 decided. A scheduled native agent reads aggregated installation health through explicit read-only tools and publishes a weekly report, holding no tool that writes or sends data out. [Behavior matrix](./installation-and-operations/factory-health-report/matrix.md).
 
 ## Production readiness
 
