@@ -26,12 +26,54 @@ production blockers.
 | **Queue semantics** | `queue` (point-to-point, competing consumers), `topic` (pub-sub by name, wildcard subscriptions), `fanout` (copy per target node), `broadcast` (copy per replica). |
 | **Clusters** | N replicas per node, fixed or **autoscaled** on backlog, isolated or **ring** communications. Replicas compete over the same queue. |
 | **Tool permissions** | Default-deny capability grants (`filesystem.read`, `shell.exec`, `git.write`, `http.fetch`, …) narrowed by paths, commands, hosts and rate limits; optional per-tool human approval. Enforced in a gateway the agent cannot bypass. |
-| **Isolation** | Local process execution (same OS permissions as the platform user), Docker sandbox per replica (no network by default), Kubernetes deployment; per-replica git worktrees. See [execution modes and security](#execution-modes-and-security). |
+| **Isolation** | Local process execution (same OS permissions as the platform user), Docker sandbox per replica (no network by default), Kubernetes deployment; per-replica git worktrees. See [security by design](#security-by-design). |
 | **Persistence & recovery** | Graphs, versions, executions, messages, approvals, state, events and leases are stored in SQLite / PostgreSQL / filesystem. Unacked messages are redelivered; a crashed instance's replicas are taken over when its leases expire. |
 | **Pluggable everything** | Brokers: NATS JetStream (default), Redis Streams, RabbitMQ, Kafka, filesystem, memory. Storage: SQLite, PostgreSQL, filesystem. Models: Ollama, vLLM, OpenAI-compatible, Anthropic-compatible, OpenRouter, HuggingFace TGI, offline mock. Runtimes: native Go/Eino agents, echo and external agents using Runtime Protocol v1 in any language. |
 | **Observability** | Prometheus metrics, OpenTelemetry traces that follow a message across agents and brokers, OTLP logs, Grafana dashboard and alerts, full message history with causal chains, live event stream, graph visualisation. |
 | **Human in the loop** | Approval gates on channels, turns, outputs and tools; agents can ask a human a question; pause/resume of graphs and nodes; operator chat with running agents; message injection. |
 | **Workspace inspection** | Browse graph workspaces and read agent-produced files in the console; user-side workspace editing and uploads are not exposed. |
+
+## Security by design
+
+Weft assumes that any agent can be steered by hostile input — a prompt
+injection in a message, a fetched page, an issue or a repository file — and
+places every enforcement point outside the agent: in the tool gateway, the
+model gateway, the engine and the sandbox.
+
+- **One gateway, default deny.** Every tool call, from native and external
+  agents alike, passes through a single gateway. A node has no tools unless
+  granted, the model only sees the schemas it was granted, and grants narrow
+  the arguments themselves: paths, commands, hosts and repositories.
+  [Tool permissions](docs/tool-permissions.md).
+- **Agents never hold credentials.** Model provider keys and source-control
+  tokens are encrypted and used only inside `weftd`. External runtimes reach
+  tools and models through a per-turn token that expires with the turn.
+- **Guarded code delivery.** Pushes run in Weft's own Git process, never from
+  the agent: only task branches under a configured prefix, never the base
+  branch, tags or forced updates, with repository hooks disabled. Opening a
+  pull request waits for a person by default, and agents cannot write inside
+  `.git`.
+- **Isolated execution.** Docker sandboxes run with no network by default,
+  all capabilities dropped, `no-new-privileges` and a non-root user, on a
+  daemon dedicated to Weft. Outbound access follows host allowlists, with an
+  SSRF guard at connection time.
+  [Sandbox runtime](docs/sandbox-runtime.md).
+- **Humans decide what matters.** Approval gates on tools, turns, channels and
+  outputs. An unanswered approval is rejected when it times out, and the first
+  decision wins.
+- **Everything is auditable.** Every tool call, denial, approval and operator
+  action is recorded with its actor and trace id.
+
+Platform deployment and agent isolation are separate choices: commands execute
+where `weftd` and its execution backend run. `process` isolation uses the
+platform user's OS permissions and is not a sandbox, and Compose alone does not
+isolate commands from the control-plane container; use `docker` for any node
+that can run commands or write files. See
+[isolation modes](docs/execution-model.md#8-isolation-modes) and the
+[human review and preview gateway](docs/sandbox-runtime.md#human-review-and-application-previews)
+used for browser validation. The [security model](docs/security.md) lists the
+controls, the threat model and the
+[known gaps](docs/security.md#known-gaps-honest-list).
 
 ## Quickstart
 
@@ -47,19 +89,6 @@ Example workflows are initially stopped. Follow the
 [model setup](docs/getting-started.md#3-use-a-real-model) before running real
 work, or explicitly enable the development mock for synthetic runs.
 The console opens on Chat. Select a provider under **Models → Chat model** for natural-language requests, or type `/inspect` to explore the installation. The left navigation also opens Tasks, Projects, Workflows and Approvals directly. [Console navigation](docs/interface-navigation.md).
-
-## Execution modes and security
-
-Platform deployment and agent isolation are separate choices. Commands execute
-where `weftd` and its execution backend run. `process` uses the platform user's
-OS permissions; it is not a security sandbox. Compose alone does not isolate
-commands from the control-plane container. `docker` runs commands in separate
-containers on the dedicated sandbox daemon.
-
-See [isolation modes](docs/execution-model.md#8-isolation-modes),
-[sandbox setup and limitations](docs/sandbox-runtime.md), and the
-[security model](docs/security.md). Browser validation uses the
-[human review and preview gateway](docs/sandbox-runtime.md#human-review-and-application-previews).
 
 ## Architecture
 
