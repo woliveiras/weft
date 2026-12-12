@@ -17,10 +17,10 @@ sequences. IDs and slugs remain stable after assignment.
 
 | Area directory | ID range | Capabilities |
 | --- | --- | --- |
-| `product-and-tasks` | `TASK-001`–`TASK-013` | Release contracts, console navigation, graph editing, Activity, prompt tasks, consent, admission, registered projects, guided journeys, multi-repository tasks, failed-task recovery, the conversational console and contextual chat action pills |
-| `workspaces-and-environments` | `ENV-001`–`ENV-010` | Repository imports, workspace review, journal, human review, Docker isolation, capacity, definitions, build/reuse, network policy and Kubernetes replica sandboxes |
-| `providers-and-integrations` | `INT-001`–`INT-009` | Built-in inference plugins, adapters, external plugins, budgets, MCP invocation, MCP OAuth, vendor profiles, hosting, and portable issue/SCM integrations |
-| `runtime-and-delivery` | `RUN-001`–`RUN-012` | Steering, delegation, native coding, evaluation, SCM, issue triggers, issue readiness, context usage, manual dependency security, Eino runtime migration, versioned agent artifacts, and turn progress guards |
+| `product-and-tasks` | `TASK-001`–`TASK-014` | Release contracts, console navigation, graph editing, Activity, prompt tasks, consent, admission, registered projects, guided journeys, multi-repository tasks, failed-task recovery, the conversational console, contextual chat action pills and structured human questions |
+| `workspaces-and-environments` | `ENV-001`–`ENV-011` | Repository imports, workspace review, journal, human review, Docker isolation, capacity, definitions, build/reuse, network policy, Kubernetes replica sandboxes and the operator sandbox shell |
+| `providers-and-integrations` | `INT-001`–`INT-010` | Built-in inference plugins, adapters, external plugins, budgets, MCP invocation, MCP OAuth, vendor profiles, hosting, portable issue/SCM integrations, and the Weft MCP server |
+| `runtime-and-delivery` | `RUN-001`–`RUN-013` | Steering, delegation, native coding, evaluation, SCM, issue triggers, issue readiness, context usage, manual dependency security, Eino runtime migration, versioned agent artifacts, turn progress guards, and automatic merge eligibility |
 | `installation-and-operations` | `OPS-001`–`OPS-004` | Compose, standalone and declarative installations, and the factory health report |
 
 Keep existing specification IDs and paths. Use `implemented`, `in-progress`,
@@ -61,6 +61,10 @@ The [historical source map](./historical-source-map.md) records the migration of
 - [TASK-007 — Task Execution Admission and Recovery](./product-and-tasks/task-execution-admission-and-recovery/spec.md) — `implemented`. Start a reviewed workflow copy once, preserve its scoped execution state and recover without inventing success.
 - [TASK-008 — Registered Projects and Task Worktrees](./product-and-tasks/registered-projects-and-task-worktrees/spec.md) — `implemented`. Register repositories and create isolated task worktrees with reviewed cleanup.
 
+### Planned
+
+- [TASK-014 — Structured Human Questions](./product-and-tasks/structured-human-questions/spec.md) — `planned`, pending maintainer review; D-01 to D-05 open. Let `human.ask` offer yes/no, single-choice and multiple-choice questions, validate every answer on the server and return the same result on every runtime path. [Behavior matrix](./product-and-tasks/structured-human-questions/matrix.md).
+
 ## Workspaces and environments
 
 ### Implemented
@@ -78,6 +82,10 @@ The [historical source map](./historical-source-map.md) records the migration of
 
 - [ENV-010 — Kubernetes Replica Tool Sandboxes](./workspaces-and-environments/kubernetes-replica-sandbox/spec.md) — `in-progress`. Execute commands in workspace-scoped Kubernetes pods. [Behavior matrix](./workspaces-and-environments/kubernetes-replica-sandbox/matrix.md).
 - [ENV-003 — Workspace Change Journal and Attribution](./workspaces-and-environments/workspace-change-journal-and-attribution/spec.md) — `in-progress`. Record bounded change evidence, preserve honest attribution and recover the Linux workspace journal.
+
+### Deferred
+
+- [ENV-011 — Operator Sandbox Shell](./workspaces-and-environments/operator-sandbox-shell/spec.md) — `deferred` by the maintainer as a far-future, local-only feature; design recorded, D-01 to D-05 open. Open a weftd-brokered shell in a paused agent's Docker sandbox on the native profile, and recreate the container after each session. [Behavior matrix](./workspaces-and-environments/operator-sandbox-shell/matrix.md).
 
 ## Providers and integrations
 
@@ -97,6 +105,7 @@ The [historical source map](./historical-source-map.md) records the migration of
 ### Planned
 
 - [INT-008 — Managed MCP Hosting](./providers-and-integrations/managed-mcp-hosting/spec.md) — `planned`. Preserve the reviewed design for isolated, installation-managed MCP server generations.
+- [INT-010 — Weft MCP Server](./providers-and-integrations/weft-mcp-server/spec.md) — `planned`, pending maintainer review; D-01 to D-04 open. Expose Weft to local coding agents over stdio, with a server-scoped token, to read tasks, approvals and events and create drafts, while consent, start and decisions stay with a person. [Behavior matrix](./providers-and-integrations/weft-mcp-server/matrix.md).
 
 ### Deferred
 
@@ -124,6 +133,7 @@ The [historical source map](./historical-source-map.md) records the migration of
 - [RUN-009 — Manual Dependency Security Remediation](./runtime-and-delivery/manual-dependency-security-remediation/spec.md) — `in-progress`. Read scoped alerts and manually prepare a bounded, verified dependency security PR.
 - [RUN-011 — Versioned Agent Artifacts](./runtime-and-delivery/versioned-agent-artifacts/spec.md) — `planned`, pending maintainer review. Let agents publish non-code results as versioned artifacts with provenance, optional review and freshness, through the tool gateway. [Behavior matrix](./runtime-and-delivery/versioned-agent-artifacts/matrix.md).
 - [RUN-012 — Turn Progress Guards](./runtime-and-delivery/turn-progress-guards/spec.md) — `planned`; D-01 to D-04 decided, D-05 open. Stop turns that repeat the same tool call with the same result or keep failing, warn the agent first, and settle them without replaying the loop. [Behavior matrix](./runtime-and-delivery/turn-progress-guards/matrix.md).
+- [RUN-013 — Automatic Merge Eligibility and Review Routing](./runtime-and-delivery/automatic-merge-eligibility/spec.md) — `planned`, pending maintainer review; D-01 to D-07 open. Route delivered pull requests to human review or to a weftd-owned merge through deterministic rules, with a reviewer agent that can only downgrade. Depends on INT-009 AC-005 and proposes superseding its agent-requested merge (D-07). [Behavior matrix](./runtime-and-delivery/automatic-merge-eligibility/matrix.md).
 
 ## Installation and operations
 
