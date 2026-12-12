@@ -17,6 +17,7 @@
 | [0013](0013-contextual-chat-action-pills.md) | Compose a chat request with contextual action pills | Accepted |
 | [0014](0014-eino-agent-runtime.md) | Use Eino for native turns and ship Go workflow agents | Accepted |
 | [0015](0015-eino-console-chat-turns.md) | Use Eino to orchestrate model-assisted turns in Console Chat | Accepted |
+| [0016](0016-no-coding-agent-clis-as-model-providers.md) | Do not use coding-agent CLIs as model providers | Accepted |
 
 Format: context, decision, consequences, alternatives considered. New ADRs
 take the next number with status *Proposed* in the pull request that
